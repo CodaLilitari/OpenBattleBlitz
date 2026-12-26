@@ -60,7 +60,8 @@ struct SpriteChannel {
     bool released = false;
     bool scoreActive = false;
     std::unordered_set<std::string> overridden;
-    std::vector<LVal> scriptInstanceList;
+    // Scripts can append a behavior through sprite(n).scriptInstanceList.
+    std::shared_ptr<LList> scriptInstanceList = std::make_shared<LList>();
 
     int loopFrame = 1;
     bool loopShown = false;

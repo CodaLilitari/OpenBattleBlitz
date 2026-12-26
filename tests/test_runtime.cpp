@@ -13,6 +13,8 @@
 #include "../src/runtime/director_engine.hpp"
 #include "../src/runtime/lingo_value.hpp"
 #include "../src/runtime/stage.hpp"
+#include "../src/platform/scenario.hpp"
+#include "../src/platform/input_time.hpp"
 
 namespace {
 
@@ -29,6 +31,16 @@ int g_fail = 0;
 
 void testDirectorRng() {
     bb::DirectorRng rng;
+    // Published Projector/Dirapi samples, Kody Thach, tests/lingo.test.ts
+    // at d59b3822d91453d255cc046413d1a77c1bb3e8f5. See tests/reference/LICENSE.txt.
+    auto vector = [&](int seed, int range, std::initializer_list<int> samples) {
+        rng.setSeed(seed);
+        for (int expected : samples)
+            CHECK(rng.random1(range) == expected, "published Director random(n) sample");
+    };
+    vector(12345, 10, {7,6,1,1,2,8,7,8,6,6,5,3,5,3,7,4,4,1,3,5,10,8,4,9});
+    vector(-559038737, 1000, {294,49,933,405,462,596,762,659,444,670,270,391,855,405,231,303});
+    vector(1, 7, {6,1,3,2,7,1,1,4,4,6,6,4});
     rng.setSeed(12345);
     CHECK(rng.getSeed() == 12345, "RNG initial seed stored");
     // Bit-exact Director MX 2004 Galois LFSR (poly 0xA3000000) step check
@@ -118,6 +130,36 @@ void testSha1AndVarint() {
     CHECK(v == 128 && br.pos == 2, "Afterburner varint 0x81 0x00 == 128");
 }
 
+void testPointRelations() {
+    using bb::LVal;
+    bb::GameData game;
+    game.score.stageWidth = game.score.stageHeight = game.score.frameCount = 1;
+    auto& script = game.scripts.emplace_back();
+    script.id = 0;
+    script.names = {"result"};
+    auto& h = script.handlers.emplace_back();
+    bb::DirectorEngine engine(&game);
+    auto compare = [&](uint8_t op, const LVal& a, const LVal& b) {
+        // Two parameters, one relation, store global result and return.
+        h.bytecode = {0x4B, 0, 0x4B, 8, op, 0x4F, 0, 0x01};
+        engine.setGlobal("result", LVal::makeVoid());
+        engine.callHandler(0, 0, nullptr, {a, b});
+        return engine.getGlobal("result").toBool();
+    };
+    auto left = LVal::makePoint(160.75, 0, true, false);
+    auto right = LVal::makePoint(253.25, 0, true, false);
+    auto lower = LVal::makePoint(100, -1);
+    auto crossed = LVal::makePoint(120, 1);
+    CHECK(!compare(0x0D, right, left), "point to the right is not <= left");
+    CHECK(!compare(0x11, left, right), "point to the left is not >= right");
+    CHECK(compare(0x0D, left, right) && compare(0x11, right, left), "inclusive point relations");
+    CHECK(!compare(0x0C, left, right) && !compare(0x10, right, left), "equal Y rules out strict order");
+    CHECK(compare(0x0C, lower, left) && compare(0x10, left, lower), "both coordinates strictly ordered");
+    CHECK(!compare(0x0D, crossed, left) && !compare(0x11, crossed, left), "crossed points unordered");
+    CHECK(compare(0x0D, left, left) && compare(0x11, left, left), "same point <= and >=");
+    CHECK(compare(0x0C, LVal::makeInt(-1), LVal::makeFloat(0.5)), "scalar order unchanged");
+}
+
 void testAncestorPropertyAndMethodDispatch() {
     // Build minimal synthetic GameData with Base (property animation, handler reset)
     // and Child (property ancestor, handler new/reset) to verify Director 8 ancestor semantics.
@@ -175,6 +217,126 @@ void testAncestorPropertyAndMethodDispatch() {
           "reading inherited property through child returns 777");
 }
 
+void testLiveBehaviorList() {
+    using bb::LVal;
+    bb::GameData game;
+    game.score.frameCount = 1;
+    auto& s = game.scripts.emplace_back();
+    s.id = 0;
+    s.names = {"seen", "spriteNum"};
+    auto& h = s.handlers.emplace_back();
+    // Global "seen" records the channel at dispatch.
+    h.bytecode = {0x4A, 1, 0x4F, 0, 0x01};
+    s.handlerByLowerName["enterframe"] = 0;
+    bb::DirectorEngine e(&game);
+    auto sprite = LVal::makeSpriteRef(4);
+    auto obj = std::make_shared<bb::ScriptInstance>();
+    obj->scriptId = 0;
+    auto list = e.getObjProp(sprite, "scriptInstanceList");
+    e.callObj("append", {list, LVal::makeInstance(obj)}, false);
+    CHECK(e.getObjProp(sprite, "scriptInstanceList").list->items.size() == 1, "append persists in sprite list");
+    e.runTick(34);
+    CHECK(e.getGlobal("seen").toInt() == 4, "dynamic behavior called with spriteNum");
+    auto replacement = LVal::makeList();
+    e.setObjProp(sprite, "scriptInstanceList", replacement);
+    e.setGlobal("seen", LVal::makeInt(0));
+    e.runTick(67);
+    CHECK(!e.getGlobal("seen").toBool(), "detached behavior is no longer called");
+    CHECK(e.getObjProp(sprite, "scriptInstanceList").list == replacement.list, "assigned list remains live");
+    CHECK(list.list->items.size() == 1, "old list independent after replacement");
+}
+
+void testCastLinks() {
+    using bb::LVal;
+    bb::GameData game;
+    auto& cast = game.castLibs.emplace_back();
+    cast.number = 1;
+    cast.name = "Test";
+    cast.external = true;
+    cast.initialFileName = "empty.cst";
+    cast.fileName = "Test.cct";
+    game.castLibByLowerName["test"] = 1;
+    auto member = std::make_shared<bb::MemberData>();
+    member->number = 1;
+    cast.members[1] = cast.byLowerName["box"] = member;
+    bb::DirectorEngine e(&game), other(&game);
+    const auto lib = LVal::makeCastLibRef(1), key = LVal::makeString("Box");
+    CHECK(!e.callExt("member", {key, lib}, true).mem, "placeholder hides decoded members");
+    CHECK(!e.callExt("member", {key}, true).mem, "unqualified lookup skips placeholder");
+    CHECK(e.getTheEntity(8, 2, lib).toInt() == 0, "placeholder has no members");
+    e.setObjProp(lib, "fileName", LVal::makeString("data\\test.CCT"));
+    CHECK(e.callExt("member", {key, LVal::makeString("TEST")}, true).mem == member, "link by basename");
+    CHECK(e.callExt("member", {LVal::makeInt(1), lib}, true).mem == member, "numeric member of linked cast");
+    CHECK(e.getTheEntity(8, 2, lib).toInt() == 1, "count after linking");
+    CHECK(!e.callExt("member", {key, LVal::makeString("missing")}, true).mem, "no global fallback for bad cast");
+    CHECK(!other.callExt("member", {key}, true).mem, "cast links are per engine");
+    e.setObjProp(lib, "fileName", LVal::makeString("empty.cst"));
+    CHECK(!e.callExt("member", {key}, true).mem, "unlink reinstates placeholder");
+    e.setObjProp(lib, "fileName", LVal::makeString("Test.cct"));
+    e.reset(&game);
+    CHECK(!e.callExt("member", {key}, true).mem, "reset restores movie link");
+}
+
+void testCoverageAndPolling() {
+    CHECK(bb::eventTimeMs(100.5, 100, 85) == 85.5, "queued key uses event timestamp");
+    CHECK(bb::eventTimeMs(100, 4, 0xfffffffeU) == 94, "32-bit event clock wrap");
+    CHECK(bb::eventTimeMs(100, 2, 3) == 100, "future timestamp clamped");
+    bb::GameData game;
+    game.score.frameCount = 1;
+    auto& script = game.scripts.emplace_back();
+    script.id = 0;
+    script.handlers.resize(2);
+    bb::DirectorEngine e(&game);
+    auto compiled = [](bb::DirectorEngine&, std::shared_ptr<bb::ScriptInstance>,
+                       const std::vector<bb::LVal>&) { return bb::LVal::makeInt(7); };
+    e.registerStaticHandler(0, 0, compiled);
+    e.registerStaticHandler(0, 2, compiled);
+    CHECK(!e.handlerCoverage().complete(), "right count but wrong handler IDs");
+    CHECK(e.callHandler(0, 0, nullptr, {}).toInt() == 7, "static dispatch");
+    e.callHandler(0, 1, nullptr, {});
+    CHECK(e.staticCalls() == 1 && e.bytecodeCalls() == 1, "VM fallback counted");
+    e.registerStaticHandler(0, 2, nullptr);
+    e.registerStaticHandler(0, 1, compiled);
+    CHECK(e.handlerCoverage().complete(), "exact static registration");
+    e.runTick(34, {{4, 6, true}, {8, 6, false}, {12, 7, true}});
+    CHECK(!e.isKeyPressed(6) && e.isKeyPressed(7), "key states settle even without a polling handler");
+}
+
+void testScenario() {
+    bb::Scenario input;
+    std::string error;
+    auto parse = [&](std::string s) { return bb::parseScenario(s, input, error); };
+    CHECK(parse(R"({"events":[{"tick":1,"type":"key","key":"ArrowLeft","down":true}]})"), "parse left");
+    auto canonical = input.canonicalJson();
+    CHECK(parse(R"({"events":[{"type":"key","tick":1,"down":true,"key":"\u004ceft"}]})") &&
+          input.canonicalJson() == canonical && input.events.at(0).key == 123, "reordered escaped key");
+    CHECK(parse(R"({"events":[{"tick":1,"type":"key","key":123,"down":true}]})") &&
+          input.canonicalJson() == canonical, "numeric key is not a field name");
+    CHECK(parse(canonical) && input.canonicalJson() == canonical, "canonical input round trip");
+    for (auto invalid : {R"({"events":[)", R"({"events":[]}{})", R"({})",
+                         R"({"events":null})", R"({"events":[],"events":[]})",
+                         R"({"ticks":0,"events":[]})", R"({"ticks":1.5,"events":[]})",
+                         R"({"ticks":2,"events":[{"tick":3,"type":"move","x":0,"y":0}]})",
+                         R"({"events":[{"tick":1,"type":"down","x":0}]})",
+                         R"({"events":[{"tick":1,"type":"key","key":"typo","down":true}]})",
+                         R"({"events":[{"tick":1,"type":"key","key":256,"down":false}]})",
+                         R"({"events":[{"tick":1,"type":"key","key":0,"down":"false"}]})",
+                         R"({"events":[{"tick":1,"type":"key","key":0,"down":true,"subMs":34}]})",
+                         R"({"events":[{"tick":1,"type":"key","key":0,"key":1,"down":true}]})",
+                         R"({"events":[{"tick":1,"type":"move","x":0,"y":0,"extra":0}]})"}) {
+        CHECK(!parse(invalid) && !error.empty(), invalid);
+        CHECK(input.canonicalJson() == canonical, "invalid parse leaves result intact");
+    }
+    CHECK(parse(R"({"seed":-1,"ticks":1,"events":[{"tick":1,"type":"key","key":0,"down":false,"subMs":0.5}]})")
+          && input.seed == -1 && input.events.at(0).key == 0 && input.events.at(0).subMs == 0.5,
+          "A is a valid key and fractional key times survive");
+    bb::ZipArchive pkg;
+    bb::GameData game;
+    pkg.files["game.dcr"] = {1};
+    CHECK(!bb::loadGameData(pkg, game, error) && error.find("dirapi.dll") != std::string::npos &&
+          error.find("char_beastboy.cct") != std::string::npos, "reports multiple missing dependencies");
+}
+
 void testAudioMixerVirtualClock() {
     bb::AudioMixer mixer;
     mixer.setVirtualClock(true, 100.0);
@@ -207,9 +369,14 @@ void testBlendAndQuadMath() {
 int main() {
     testDirectorRng();
     testLingoValuesAndMath();
+    testPointRelations();
     testLingoLiteralParser();
     testSha1AndVarint();
     testAncestorPropertyAndMethodDispatch();
+    testLiveBehaviorList();
+    testCastLinks();
+    testCoverageAndPolling();
+    testScenario();
     testAudioMixerVirtualClock();
     testBlendAndQuadMath();
 

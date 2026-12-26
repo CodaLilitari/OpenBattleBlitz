@@ -32,7 +32,13 @@ jobs:
           cp build/OpenBattleBlitz.exe build/bb_recomp.exe build/bb_headless.exe \
              Setup-and-Play.cmd LICENSE LICENSE-ADDENDUM.md NOTICE README.md \
              release-out/OpenBattleBlitz-win64/
-          (cd release-out && zip -r OpenBattleBlitz-win64.zip OpenBattleBlitz-win64 && sha256sum OpenBattleBlitz-win64.zip > SHA256SUMS.txt)
+          mkdir -p release-out/OpenBattleBlitz-win64/{docs,tests/reference,tools}
+          cp docs/verification.md release-out/OpenBattleBlitz-win64/docs/
+          cp tests/replays.json release-out/OpenBattleBlitz-win64/tests/
+          cp tests/reference/LICENSE.txt release-out/OpenBattleBlitz-win64/tests/reference/
+          cp tools/run_replays.py tools/verify_replay.py release-out/OpenBattleBlitz-win64/tools/
+          # Do not inherit Info-ZIP options or a destination from the caller.
+          (cd release-out && env -u ZIP -u ZIPOPT zip -r OpenBattleBlitz-win64.zip OpenBattleBlitz-win64 && sha256sum OpenBattleBlitz-win64.zip > SHA256SUMS.txt)
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:

@@ -610,6 +610,13 @@ STBIDEF int   stbi_zlib_decode_noheader_buffer(char *obuffer, int olen, const ch
 
 #ifdef STB_IMAGE_IMPLEMENTATION
 
+// OpenBattleBlitz local changes. Use the scalar path consistently for the
+// 13-bit integer IDCT, alternating chroma rounding and 16-bit YCbCr matrix.
+// The bundled SIMD kernels assume the original 12-bit scale.
+#ifndef STBI_NO_SIMD
+#define STBI_NO_SIMD
+#endif
+
 #if defined(STBI_ONLY_JPEG) || defined(STBI_ONLY_PNG) || defined(STBI_ONLY_BMP) \
   || defined(STBI_ONLY_TGA) || defined(STBI_ONLY_GIF) || defined(STBI_ONLY_PSD) \
   || defined(STBI_ONLY_HDR) || defined(STBI_ONLY_PNM) || defined(STBI_ONLY_ZLIB)
@@ -2491,8 +2498,8 @@ stbi_inline static stbi_uc stbi__clamp(int x)
    return (stbi_uc) x;
 }
 
-#define stbi__f2f(x)  ((int) (((x) * 4096 + 0.5f)))
-#define stbi__fsh(x)  ((x) * 4096)
+#define stbi__f2f(x)  ((int) ((x) * 8192 + ((x) < 0 ? -0.5f : 0.5f)))
+#define stbi__fsh(x)  ((x) * 8192)
 
 // derived from jidctint -- DCT_ISLOW
 #define STBI__IDCT_1D(s0,s1,s2,s3,s4,s5,s6,s7) \
@@ -2551,43 +2558,43 @@ static void stbi__idct_block(stbi_uc *out, int out_stride, short data[64])
          v[0] = v[8] = v[16] = v[24] = v[32] = v[40] = v[48] = v[56] = dcterm;
       } else {
          STBI__IDCT_1D(d[ 0],d[ 8],d[16],d[24],d[32],d[40],d[48],d[56])
-         // constants scaled things up by 1<<12; let's bring them back
+         // constants scaled things up by 1<<13; let's bring them back
          // down, but keep 2 extra bits of precision
-         x0 += 512; x1 += 512; x2 += 512; x3 += 512;
-         v[ 0] = (x0+t3) >> 10;
-         v[56] = (x0-t3) >> 10;
-         v[ 8] = (x1+t2) >> 10;
-         v[48] = (x1-t2) >> 10;
-         v[16] = (x2+t1) >> 10;
-         v[40] = (x2-t1) >> 10;
-         v[24] = (x3+t0) >> 10;
-         v[32] = (x3-t0) >> 10;
+         x0 += 1024; x1 += 1024; x2 += 1024; x3 += 1024;
+         v[ 0] = (x0+t3) >> 11;
+         v[56] = (x0-t3) >> 11;
+         v[ 8] = (x1+t2) >> 11;
+         v[48] = (x1-t2) >> 11;
+         v[16] = (x2+t1) >> 11;
+         v[40] = (x2-t1) >> 11;
+         v[24] = (x3+t0) >> 11;
+         v[32] = (x3-t0) >> 11;
       }
    }
 
    for (i=0, v=val, o=out; i < 8; ++i,v+=8,o+=out_stride) {
       // no fast case since the first 1D IDCT spread components out
       STBI__IDCT_1D(v[0],v[1],v[2],v[3],v[4],v[5],v[6],v[7])
-      // constants scaled things up by 1<<12, plus we had 1<<2 from first
+      // constants scaled things up by 1<<13, plus we had 1<<2 from first
       // loop, plus horizontal and vertical each scale by sqrt(8) so together
-      // we've got an extra 1<<3, so 1<<17 total we need to remove.
-      // so we want to round that, which means adding 0.5 * 1<<17,
-      // aka 65536. Also, we'll end up with -128 to 127 that we want
+      // we've got an extra 1<<3, so 1<<18 total we need to remove.
+      // so we want to round that, which means adding 0.5 * 1<<18,
+      // aka 131072. Also, we'll end up with -128 to 127 that we want
       // to encode as 0..255 by adding 128, so we'll add that before the shift
-      x0 += 65536 + (128<<17);
-      x1 += 65536 + (128<<17);
-      x2 += 65536 + (128<<17);
-      x3 += 65536 + (128<<17);
+      x0 += 131072 + (128<<18);
+      x1 += 131072 + (128<<18);
+      x2 += 131072 + (128<<18);
+      x3 += 131072 + (128<<18);
       // tried computing the shifts into temps, or'ing the temps to see
       // if any were out of range, but that was slower
-      o[0] = stbi__clamp((x0+t3) >> 17);
-      o[7] = stbi__clamp((x0-t3) >> 17);
-      o[1] = stbi__clamp((x1+t2) >> 17);
-      o[6] = stbi__clamp((x1-t2) >> 17);
-      o[2] = stbi__clamp((x2+t1) >> 17);
-      o[5] = stbi__clamp((x2-t1) >> 17);
-      o[3] = stbi__clamp((x3+t0) >> 17);
-      o[4] = stbi__clamp((x3-t0) >> 17);
+      o[0] = stbi__clamp((x0+t3) >> 18);
+      o[7] = stbi__clamp((x0-t3) >> 18);
+      o[1] = stbi__clamp((x1+t2) >> 18);
+      o[6] = stbi__clamp((x1-t2) >> 18);
+      o[2] = stbi__clamp((x2+t1) >> 18);
+      o[5] = stbi__clamp((x2-t1) >> 18);
+      o[3] = stbi__clamp((x3+t0) >> 18);
+      o[4] = stbi__clamp((x3-t0) >> 18);
    }
 }
 
@@ -3592,10 +3599,11 @@ static stbi_uc *stbi__resample_row_hv_2(stbi_uc *out, stbi_uc *in_near, stbi_uc 
    for (i=1; i < w; ++i) {
       t0 = t1;
       t1 = 3*in_near[i]+in_far[i];
-      out[i*2-1] = stbi__div16(3*t0 + t1 + 8);
+      // Round ties down on odd columns and up on even columns.
+      out[i*2-1] = stbi__div16(3*t0 + t1 + 7);
       out[i*2  ] = stbi__div16(3*t1 + t0 + 8);
    }
-   out[w*2-1] = stbi__div4(t1+2);
+   out[w*2-1] = stbi__div4(t1+1);
 
    STBI_NOTUSED(hs);
 
@@ -3730,23 +3738,18 @@ static stbi_uc *stbi__resample_row_generic(stbi_uc *out, stbi_uc *in_near, stbi_
    return out;
 }
 
-// this is a reduced-precision calculation of YCbCr-to-RGB introduced
-// to make sure the code produces the same results in both SIMD and scalar
+// OpenBattleBlitz: keep 16 fractional bits through the final rounding.
 #define stbi__float2fixed(x)  (((int) ((x) * 4096.0f + 0.5f)) << 8)
 static void stbi__YCbCr_to_RGB_row(stbi_uc *out, const stbi_uc *y, const stbi_uc *pcb, const stbi_uc *pcr, int count, int step)
 {
    int i;
    for (i=0; i < count; ++i) {
-      int y_fixed = (y[i] << 20) + (1<<19); // rounding
-      int r,g,b;
+      int y_fixed = (y[i] << 16) + 32768;
       int cr = pcr[i] - 128;
       int cb = pcb[i] - 128;
-      r = y_fixed +  cr* stbi__float2fixed(1.40200f);
-      g = y_fixed + (cr*-stbi__float2fixed(0.71414f)) + ((cb*-stbi__float2fixed(0.34414f)) & 0xffff0000);
-      b = y_fixed                                     +   cb* stbi__float2fixed(1.77200f);
-      r >>= 20;
-      g >>= 20;
-      b >>= 20;
+      int r = (y_fixed + 91881*cr) >> 16;
+      int g = (y_fixed - 46802*cr - 22554*cb) >> 16;
+      int b = (y_fixed + 116130*cb) >> 16;
       if ((unsigned) r > 255) { if (r < 0) r = 0; else r = 255; }
       if ((unsigned) g > 255) { if (g < 0) g = 0; else g = 255; }
       if ((unsigned) b > 255) { if (b < 0) b = 0; else b = 255; }

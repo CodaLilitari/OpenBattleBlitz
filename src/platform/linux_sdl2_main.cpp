@@ -12,6 +12,7 @@
 #include "../extract/director_loader.hpp"
 #include "../extract/zip_reader.hpp"
 #include "../runtime/director_engine.hpp"
+#include "input_time.hpp"
 
 namespace {
 
@@ -72,26 +73,37 @@ int main(int argc, char** argv) {
         return 1;
     }
 
+    for (const auto& warning : game.warnings)
+        std::fprintf(stderr, "Warning: %s\n", warning.c_str());
     bb::DirectorEngine engine(&game);
     bb::registerStaticRecompiledScripts(engine);
-    engine.startMovie();
 
-    if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMECONTROLLER) != 0) {
+    if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER) != 0) {
         std::fprintf(stderr, "SDL_Init failed: %s\n", SDL_GetError());
         return 1;
     }
 
     int sw = engine.stage().width();
     int sh = engine.stage().height();
-    SDL_Window* win = SDL_CreateWindow(
-        engine.isUsingStaticRecomp()
-            ? "OpenBattleBlitz (Static Recomp) — [F2: Sharp | F5: Mute | F11: Fullscreen]"
-            : "OpenBattleBlitz (Native Engine) — [F2: Sharp | F5: Mute | F11: Fullscreen]",
+    std::string title = engine.handlerCoverage().complete() ? "OpenBattleBlitz (Static Recomp"
+                                                           : "OpenBattleBlitz (Native Engine";
+    if (!game.referenceData) title += ", modified data";
+    title += ") — [F5: Mute | F11: Fullscreen]";
+    SDL_Window* win = SDL_CreateWindow(title.c_str(),
         SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, sw * 2, sh * 2,
         SDL_WINDOW_RESIZABLE);
-    SDL_Renderer* ren = SDL_CreateRenderer(win, -1, SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC);
-    SDL_RenderSetLogicalSize(ren, sw, sh);
-    SDL_Texture* tex = SDL_CreateTexture(ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, sw, sh);
+    SDL_Renderer* ren = win ? SDL_CreateRenderer(win, -1, SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC) : nullptr;
+    if (win && !ren) ren = SDL_CreateRenderer(win, -1, SDL_RENDERER_SOFTWARE);
+    SDL_Texture* tex = nullptr;
+    if (ren && SDL_RenderSetLogicalSize(ren, sw, sh) == 0)
+        tex = SDL_CreateTexture(ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, sw, sh);
+    if (!tex) {
+        std::fprintf(stderr, "Could not initialize stage display: %s\n", SDL_GetError());
+        if (ren) SDL_DestroyRenderer(ren);
+        if (win) SDL_DestroyWindow(win);
+        SDL_Quit();
+        return 1;
+    }
 
     SDL_AudioSpec want{}, have{};
     want.freq = bb::AudioMixer::kOutputRate;
@@ -100,7 +112,13 @@ int main(int argc, char** argv) {
     want.samples = 1024;
     want.callback = sdlAudioCallback;
     want.userdata = &engine.audio();
-    SDL_AudioDeviceID adev = SDL_OpenAudioDevice(nullptr, 0, &want, &have, 0);
+    SDL_AudioDeviceID adev = SDL_InitSubSystem(SDL_INIT_AUDIO) == 0
+                             ? SDL_OpenAudioDevice(nullptr, 0, &want, &have, 0) : 0;
+    if (!adev) {
+        std::fprintf(stderr, "Audio unavailable, using virtual timing: %s\n", SDL_GetError());
+        engine.audio().setVirtualClock(true, 0.0);
+    }
+    engine.startMovie();
     if (adev) SDL_PauseAudioDevice(adev, 0);
 
     bool running = true;
@@ -127,14 +145,21 @@ int main(int argc, char** argv) {
                     int mac = sdlScancodeToMac(ev.key.keysym.scancode);
                     if (mac >= 0 && !liveKeys[mac]) {
                         liveKeys[mac] = true;
-                        rawKeys.push_back({double(SDL_GetTicks64()), mac, true});
+                        auto now = SDL_GetTicks64();
+                        rawKeys.push_back({bb::eventTimeMs(double(now), uint32_t(now), ev.key.timestamp), mac, true});
                     }
                 }
             } else if (ev.type == SDL_KEYUP) {
                 int mac = sdlScancodeToMac(ev.key.keysym.scancode);
                 if (mac >= 0 && liveKeys[mac]) {
                     liveKeys[mac] = false;
-                    rawKeys.push_back({double(SDL_GetTicks64()), mac, false});
+                    auto now = SDL_GetTicks64();
+                    rawKeys.push_back({bb::eventTimeMs(double(now), uint32_t(now), ev.key.timestamp), mac, false});
+                }
+            } else if (ev.type == SDL_WINDOWEVENT && ev.window.event == SDL_WINDOWEVENT_FOCUS_LOST) {
+                for (int code = 0; code < 256; ++code) {
+                    if (liveKeys[code]) rawKeys.push_back({double(SDL_GetTicks64()), code, false});
+                    liveKeys[code] = false;
                 }
             } else if (ev.type == SDL_MOUSEMOTION) {
                 engine.setMousePos(ev.motion.x, ev.motion.y);

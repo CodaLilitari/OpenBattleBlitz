@@ -1,132 +1,71 @@
 # OpenBattleBlitz
 
-Clean-room native **Windows x64** (and Linux) static recompiler and Macromedia Director 8 runtime for ***Teen Titans: Battle Blitz*** (2003, *This Is Pop* / Cartoon Network).
+OpenBattleBlitz runs the original *Teen Titans: Battle Blitz* (This Is Pop / Cartoon Network, 2003) package in a native C++20 Director 8 runtime. Windows x64 uses GDI, WinMM and XInput. Linux uses SDL2. The normal players execute the Lingo bytecode in your copy of the game. You can also compile the scripts locally for ahead-of-time execution.
 
-No Shockwave Player, no Flash/browser wrapper, no Electron, and no third-party DLLs — `OpenBattleBlitz.exe` is a single statically linked native Win32 x64 executable using Win32 GDI, WinMM `waveOut`, and dynamic XInput gamepad support.
+**Bring your own game files.** This project includes the runtime and verification tools. Game data, artwork, audio, external casts and generated game scripts stay local.
 
-> **Bring Your Own Assets (BYOA):** This repository contains **zero copyrighted game files, artwork, audio, Director casts, or translated game scripts**. You must supply your own copy of the original 2003 Shockwave package (`ttbattleblitz.zip`, containing `game.dcr`, `char_*.cct`, and `Dirapi.dll`).
+## Play
 
----
+1. Supply `ttbattleblitz.zip` or an extracted directory with `game.dcr`, `Dirapi.dll` and all 11 `char_*.cct` casts. The reference ZIP has SHA-1 `b41c01eeedcef3c707decef5a52ffeff7de93dd5`. Keep only one copy of each required file under the chosen directory.
+2. On Windows, build this revision or extract a [Windows release](../../releases). Place the ZIP beside `OpenBattleBlitz.exe` and launch it, use `Setup-and-Play.cmd`, or select the ZIP or movie when prompted. You can also drop the package on the running window.
+3. On Linux, pass the game path as an argument, for example `build/OpenBattleBlitz /path/to/ttbattleblitz.zip`.
 
-## Features
-
-- **Native Win32 x64 Player (`OpenBattleBlitz.exe`)**:
-  - Single standalone PE32+ executable — imports only standard Windows OS DLLs (`KERNEL32`, `USER32`, `GDI32`, `WINMM`, `COMDLG32`, `SHELL32`, `msvcrt`).
-  - Loads directly from `ttbattleblitz.zip` (or an extracted folder containing `game.dcr` + `char_*.cct` + `Dirapi.dll`) via command-line argument, auto-detection next to the `.exe`, drag-and-drop (`WM_DROPFILES`), or native file picker.
-  - Pixel-accurate 600×400 Director 8 software renderer (Afterburner `XFIR`/`FGDM`/`FGDC`, 1/2/4/8/16/32-bit `BITD` PackBits + `Dirapi.dll` PE `RT_RCDATA` system palettes + `ediM` JPEG, inks `0`/`7`/`8`/`36`/`39`/`41`, Director blend math, CopyBits scaling + aliasing, 16.16 affine rotated/flipped quad rasterizer, film loops, dirty-rect updates).
-  - 8-channel 44.1 kHz stereo audio mixer (`snd ` MPEG-2 Layer III decoded via `dr_mp3` with exact Director `skipSamples`/`sampleCount` trimming) driven over WinMM `waveOut`.
-  - Keyboard, mouse, and dynamic **XInput** controller support (D-pad / left stick + A/X/B/Y + Start/Back).
-  - Crisp integer/sharp or smooth scaling (`F2`), mute (`F5`), and borderless fullscreen (`F11` / `Alt+Enter`).
-- **True Ahead-Of-Time Static Recompiler (`bb_recomp` / `bb_recomp.exe`)**:
-  - Lifts all **374 scripts / 1,812 handlers / 121,909 Director 8 Lingo bytecode instructions** directly from your local `game.dcr` into standalone C++20 (`build/generated/recomp_scripts.cpp`, never committed to Git).
-  - Compiles into a zero-VM native x86-64 Windows executable (`OpenBattleBlitz-static.exe`) verified bit-for-bit identical (`frame`, `rng`, and full framebuffer FNV-1a hash) to the bytecode runtime.
-- **Native Linux SDL2 Player (`OpenBattleBlitz`)** and **Deterministic Headless Verifier (`bb_headless`)**.
-
----
-
-## Quick Start (Windows)
-
-1. Obtain the original 2003 Shockwave package `ttbattleblitz.zip` (for example from the Internet Archive preservation copy — SHA-1 `b41c01eeedcef3c707decef5a52ffeff7de93dd5`, containing `game.dcr`, the 11 `char_*.cct` external casts, and `Dirapi.dll`).
-2. Download the latest `OpenBattleBlitz-win64.zip` from [Releases](../../releases) (or build from source below) and extract it.
-3. Place `ttbattleblitz.zip` in the same folder as `OpenBattleBlitz.exe` and double-click **`OpenBattleBlitz.exe`** (or `Setup-and-Play.cmd`), or drag-and-drop `ttbattleblitz.zip` onto the window.
+The loader reads palette resources from `Dirapi.dll` as data. It rejects missing, empty, ambiguous or unusable required files. Repacking a ZIP or extracting it preserves its reference status when all 13 required files are identical. Modified data is marked in the title. Use `bb_headless <package> --check-data --require-reference` to check the files before testing.
 
 ### Controls
 
-| Action | Keyboard | XInput Controller |
+| Action | Keyboard or mouse | XInput on Windows |
 |---|---|---|
-| Move Left / Right | `←` / `→` | D-Pad / Left Stick Left / Right |
-| Jump | `↑` | D-Pad / Left Stick Up |
-| Block / Crouch | `↓` | D-Pad / Left Stick Down |
-| Punch | `Z` | `X` or `A` |
-| Kick | `X` | `B` or `Y` |
-| Pause / Controls | `Esc` | `Start` / `Back` |
-| Menus | Mouse click | Mouse click |
-| Toggle Sharp / Smooth Scale | `F2` | — |
-| Mute / Unmute Audio | `F5` | — |
-| Toggle Fullscreen | `F11` or `Alt+Enter` | — |
+| Move | Left / Right | D-pad or left stick |
+| Jump | Up | Up |
+| Block / crouch | Down | Down or either shoulder |
+| Punch | Z | X or A |
+| Kick | X | B or Y |
+| Pause / resume a fight | **P** | **Start** |
+| Leave the fight for selection | **Esc** | **Back** |
+| Use menus | Left click | Use the mouse |
+| Mute / unmute | F5 | |
+| Fullscreen | F11, also Alt+Enter on Windows | |
+| Sharp / smooth scaling on Windows | F2 | |
 
-Special combos and Titan summons (e.g., Robin's Disc Toss `↓ → Z`, Flying Kick `← ← →`, Bomb Toss `← ↓ → X`, and all Titan Summon sequences) use Director's exact sub-frame key timestamp windowing (`10..250 ms`).
+Esc leaves the current fight. Press P to pause, then P again or click Resume. The players preserve queued keyboard event times when mapping presses into a 30 Hz tick. The Windows controller is polled. Device latency, input under load and every combo window still need live comparison with the original player.
 
----
+## Build from source
 
-## Building From Source
-
-### Prerequisites (Linux / WSL2 / MSYS2)
-
-- `g++` (C++20)
-- `x86_64-w64-mingw32-g++` (`mingw-w64`) for Windows x64 builds
-- `libsdl2-dev` + `pkg-config` (optional, for the native Linux SDL2 player)
-
-### Build Targets
+Use a C++20 compiler, GNU Make and Python 3.9 or later for the verifier tests. On Linux or WSL, install MinGW-w64 for Windows targets and SDL2 development headers with pkg-config for the Linux player. These examples use a separate build directory with no spaces. Without `BUILD_DIR`, Make writes to `build/`.
 
 ```bash
-# Build Linux tools (bb_recomp, bb_headless), unit tests, and Windows x64 binaries
-make -j$(nproc) all test
-
-# Build the native Linux SDL2 player (build/OpenBattleBlitz)
-make -j$(nproc) linux
-
-# Build the standalone Windows x64 BYOA player + tools (build/OpenBattleBlitz.exe)
-make -j$(nproc) win64
-
-# Build a TRUE Ahead-Of-Time statically recompiled Windows x64 executable
-# (lifts all 374 Lingo scripts from your local ttbattleblitz.zip into native x86-64 C++20)
-make win64-static GAME_ZIP=/path/to/ttbattleblitz.zip
-
-# Build a statically recompiled Linux headless verifier for VM vs. AOT parity checks
-make headless-static GAME_ZIP=/path/to/ttbattleblitz.zip
+OUT=$(mktemp -d)
+make -j2 BUILD_DIR="$OUT" "$OUT/bb_headless" "$OUT/bb_recomp" test
+make -j2 BUILD_DIR="$OUT" linux
+make -j2 BUILD_DIR="$OUT" win64
 ```
 
-> **Note:** `build/generated/recomp_scripts.cpp` is generated locally from your copy of `game.dcr` and is strictly ignored by `.gitignore`. Do not commit or redistribute generated script files or static builds containing game logic without rights to the original game.
+The Windows target builds the player, headless runner and recompiler. You can build the optional static runners for both platforms and the Windows static player with your local data.
 
----
-
-## Architecture
-
-```text
-src/
-├── extract/
-│   ├── zip_reader.hpp/.cpp       # Clean-room ZIP parser, raw/zlib inflate, FIPS 180-4 SHA-1
-│   ├── rifx.hpp/.cpp             # Afterburner (XFIR/FGDM/FGDC) & RIFX chunk container reader
-│   └── director_loader.hpp/.cpp  # PE RT_RCDATA palette loader, MCsL/KEY*/CAS*/CASt, BITD/ediM,
-│                                 # snd  (MP3), SCVW film loops, VWSC score, VWLB labels, Lscr
-├── runtime/
-│   ├── lingo_value.hpp/.cpp      # Dynamic LVal, mutable Point/Rect/List/PropList/LImage,
-│   │                             # bit-exact Director MX 2004 Galois LFSR RNG (poly 0xA3000000)
-│   ├── audio_mixer.hpp/.cpp      # 8-channel 44.1 kHz stereo software mixer + virtual clock
-│   ├── stage.hpp/.cpp            # 150-channel Director stage, x87 66-bit pi quad math, dirty
-│   │                             # update regions, inks 0/7/8/36/39/41, CopyBits & quad mapper
-│   └── director_engine.hpp/.cpp  # Director 8 score player, ancestor object model, 55 opcodes,
-│                                 # 54 extCalls, 23 built-in objCalls, busy-wait key/audio pacing
-├── recomp/
-│   └── lingo_recomp.hpp/.cpp     # AOT Lingo bytecode -> C++20 static recompiler (bb_recomp)
-├── platform/
-│   ├── win32_main.cpp            # Native Win32 GDI + WinMM waveOut + XInput Windows x64 player
-│   ├── linux_sdl2_main.cpp       # Native Linux SDL2 player
-│   └── headless_main.cpp         # Deterministic JSON scenario runner + PNG dumper + FNV-1a hash
-└── third_party/
-    ├── stb_image.h               # Public-domain JPEG/DEFLATE decoder (Sean Barrett)
-    ├── stb_image_write.h         # Public-domain PNG writer (Sean Barrett)
-    ├── dr_mp3.h                  # Public-domain MPEG-1/2 Layer III decoder (David Reid)
-    └── codecs.cpp                # Single translation unit for third-party headers
-tests/
-└── test_runtime.cpp              # Standalone C++20 unit test suite (no game assets required)
+```bash
+GAME_ZIP=/path/to/ttbattleblitz.zip
+make -j2 BUILD_DIR="$OUT" GAME_ZIP="$GAME_ZIP" headless-static headless-win64-static win64-static
 ```
 
----
+**Keep `generated/recomp_scripts.cpp` and all static builds private.** They contain game logic derived from your package. Regenerate after changing the data or updating the runtime. Distributable builds use the bytecode VM and require the player's own package.
 
-## Verification Status
+## Verification
 
-- **Unit tests (`make test`):** `103/103` passing with zero warnings (`-Wall -Wextra`) and zero game assets required.
-- **Asset & script loading:** All 25 cast libraries, 1,729 bitmaps, 135/135 MP3 sounds, 91 film loops, 1,198 score frames, 46 labels, and 374 active scripts (1,812 handlers, 121,909 bytecode instructions) load cleanly.
-- **Full gameplay scenario suite:** `26/26` deterministic end-to-end scenarios verified cleanly (title screen, menu walkthrough, difficulty tiers, all 10 playable fighters — Robin, Raven, Cyborg, Starfire, Beast Boy, Jinx, Mammoth, Gizmo, Cinderblock, Plasmus — Titan summons, time-up ahead/behind, walk crossover, full 2-round KO & post-match unlocks across `unlock_chain_1/2/3`, villain win, and `win_robin_vs_jinx`).
-- **Cross-platform & AOT static recomp parity:** Verified bit-for-bit identical final `frame`, `rng` LFSR state, and 600×400 framebuffer FNV-1a hash across:
-  1. Linux native bytecode runtime (`bb_headless`)
-  2. Linux native AOT statically recompiled runtime (`bb_headless_static`, zero bytecode interpreter execution)
-  3. Cross-compiled Windows PE32+ x64 executable (`bb_headless.exe` verified under Wine64)
-  4. Identical SHA-256 `recomp_scripts.cpp` emitted by both Linux `bb_recomp` and Windows `bb_recomp.exe`.
+`make test` runs C++ runtime assertions and Python verifier tests without game data. The [verification guide](docs/verification.md) covers the 26 pinned input recordings, expected gameplay outcomes, frame hashes, source identities and machine-readable first differences.
 
----
+The current checkpoint uses a separately run [browser port](https://github.com/kodycode/tt-battle-blitz-port/tree/d59b3822d91453d255cc046413d1a77c1bb3e8f5) for the full replay comparison. The original-player evidence is narrower. We check [52 published Projector RNG values](https://github.com/kodycode/tt-battle-blitz-port/blob/d59b3822d91453d255cc046413d1a77c1bb3e8f5/tests/lingo.test.ts#L30-L38). Full original Projector gameplay, pixel and audio parity remain unverified. Earlier releases can differ from this source revision.
+
+## Code guide
+
+| Location | Purpose |
+|---|---|
+| `src/extract/` | ZIP and directory input, RIFX and Afterburner chunks, palettes, cast members, scores and scripts |
+| `src/runtime/` | Lingo values, VM and dispatch, score and sprite lifetimes, 600×400 software stage and eight-channel audio mixer |
+| `src/recomp/` | Lingo-to-C++ code generation and game file identity check |
+| `src/platform/` | Win32 and SDL2 frontends, strict scenario parsing, deterministic headless playback and trace export |
+| `src/third_party/` | Image, audio and JSON readers. See `NOTICE` for versions, local changes and attribution |
+| `tests/` and `tools/` | Runtime tests, optional package tests, pinned checkpoints and replay tools |
 
 ## License & Legal Notice
 

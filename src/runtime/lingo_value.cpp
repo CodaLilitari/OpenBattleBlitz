@@ -390,6 +390,21 @@ int lingoCompare(const LVal& a, const LVal& b) {
     return fa < fb ? -1 : (fa > fb ? 1 : 0);
 }
 
+// Lingo point relations require BOTH coordinates to satisfy the operator.
+// Crossed coordinates can be incomparable. A three-way comparison (or the
+// ordering used to sort lists) cannot express these predicates.
+bool lingoLess(const LVal& a, const LVal& b) {
+    if (a.pt && b.pt)
+        return a.pt->locH < b.pt->locH && a.pt->locV < b.pt->locV;
+    return lingoCompare(a, b) < 0;
+}
+
+bool lingoLessEqual(const LVal& a, const LVal& b) {
+    if (a.pt && b.pt)
+        return a.pt->locH <= b.pt->locH && a.pt->locV <= b.pt->locV;
+    return lingoCompare(a, b) <= 0;
+}
+
 LVal lingoJoinStr(const LVal& a, const LVal& b) {
     std::string sa = (a.kind == LVal::Kind::Void) ? "" : a.toString();
     std::string sb = (b.kind == LVal::Kind::Void) ? "" : b.toString();

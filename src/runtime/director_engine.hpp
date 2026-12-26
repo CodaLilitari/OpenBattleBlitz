@@ -47,6 +47,13 @@ public:
     // Register a statically-recompiled handler (used when built with BB_STATIC_RECOMP).
     void registerStaticHandler(int scriptId, int handlerIdx, StaticHandlerFn fn);
     bool isUsingStaticRecomp() const { return !staticHandlers_.empty(); }
+    struct HandlerCoverage {
+        size_t expected = 0, registered = 0, matched = 0;
+        bool complete() const { return expected > 0 && matched == expected && registered == expected; }
+    };
+    HandlerCoverage handlerCoverage() const;
+    uint64_t staticCalls() const { return staticCalls_; }
+    uint64_t bytecodeCalls() const { return bytecodeCalls_; }
 
     // Startup: runs movie scripts' prepareMovie() and prepares score at frame 1.
     void startMovie();
@@ -142,8 +149,13 @@ private:
     std::string effectivePalette(int f) const;
 
     void clearAllInstances();
+    void linkCast(int number, const std::string& path);
+    std::shared_ptr<MemberData> lookupMember(const LVal& key, int cast) const;
 
     GameData* game_ = nullptr;
+    // 1-based Lingo cast links. Decoded resources can be shared across engines.
+    struct CastLink { std::string path; bool linked = false; };
+    std::vector<CastLink> castLinks_;
     Stage stage_;
     AudioMixer audio_;
     DirectorRng rng_;
@@ -151,6 +163,7 @@ private:
     std::unordered_map<std::string, LVal> globals_;
     std::vector<std::weak_ptr<ScriptInstance>> liveInstances_;
     std::unordered_map<uint64_t, StaticHandlerFn> staticHandlers_; // (scriptId<<32)|handlerIdx
+    uint64_t staticCalls_ = 0, bytecodeCalls_ = 0;
     std::vector<LVal> tellStack_;
 
     // Score state

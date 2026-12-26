@@ -1,275 +1,196 @@
-#include <algorithm>
-#include <cstdio>
-#include <cstdlib>
-#include <cstring>
-#include <filesystem>
-#include <fstream>
-#include <map>
-#include <sstream>
-#include <string>
-#include <vector>
-
+#include "replay_trace.hpp"
+#include "scenario.hpp"
 #include "../extract/director_loader.hpp"
 #include "../extract/zip_reader.hpp"
 #include "../runtime/director_engine.hpp"
 
+#include <algorithm>
+#include <charconv>
+#include <cstdio>
+#include <filesystem>
+#include <fstream>
+#include <iostream>
+#include <limits>
+#include <map>
+#include <sstream>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
 namespace {
+namespace fs = std::filesystem;
 
-struct ScenarioEvent {
-    int tick = 0;
-    std::string type; // down, up, move, key
-    int x = 0, y = 0;
-    int key = 0;
-    bool down = false;
-    double subMs = 5.0;
-};
-
-int nameToMacKey(const std::string& k) {
-    static const std::map<std::string, int> m = {
-        {"keya", 0}, {"a", 0}, {"keys", 1}, {"s", 1}, {"keyd", 2}, {"d", 2},
-        {"keyf", 3}, {"f", 3}, {"keyh", 4}, {"h", 4}, {"keyg", 5}, {"g", 5},
-        {"keyz", 6}, {"z", 6}, {"keyx", 7}, {"x", 7}, {"keyc", 8}, {"c", 8},
-        {"keyv", 9}, {"v", 9}, {"keyb", 11}, {"b", 11}, {"keyq", 12}, {"q", 12},
-        {"keyw", 13}, {"w", 13}, {"keye", 14}, {"e", 14}, {"keyr", 15}, {"r", 15},
-        {"keyy", 16}, {"y", 16}, {"keyt", 17}, {"t", 17},
-        {"digit1", 18}, {"1", 18}, {"digit2", 19}, {"2", 19}, {"digit3", 20}, {"3", 20},
-        {"digit4", 21}, {"4", 21}, {"digit6", 22}, {"6", 22}, {"digit5", 23}, {"5", 23},
-        {"digit9", 25}, {"9", 25}, {"digit7", 26}, {"7", 26}, {"digit8", 28}, {"8", 28},
-        {"digit0", 29}, {"0", 29}, {"keyo", 31}, {"o", 31}, {"keyu", 32}, {"u", 32},
-        {"keyi", 34}, {"i", 34}, {"keyp", 35}, {"p", 35}, {"enter", 36}, {"return", 36},
-        {"keyl", 37}, {"l", 37}, {"keyj", 38}, {"j", 38}, {"keyk", 40}, {"k", 40},
-        {"keyn", 45}, {"n", 45}, {"keym", 46}, {"m", 46}, {"tab", 48},
-        {"space", 49}, {"esc", 53}, {"escape", 53},
-        {"left", 123}, {"arrowleft", 123}, {"right", 124}, {"arrowright", 124},
-        {"down", 125}, {"arrowdown", 125}, {"up", 126}, {"arrowup", 126},
-    };
-    std::string low = bb::asciiLower(k);
-    auto it = m.find(low);
-    if (it != m.end()) return it->second;
-    return std::atoi(k.c_str());
+int integer(const std::string& arg) {
+    int value = 0;
+    const auto* end = arg.data() + arg.size();
+    auto [p, ec] = std::from_chars(arg.data(), end, value);
+    if (ec != std::errc{} || p != end) throw std::invalid_argument("Invalid integer: " + arg);
+    return value;
 }
 
-// Lightweight JSON reader tailored for verification/scenarios/*.json
-bool loadScenarioJson(const std::string& path, int32_t& seed, int& ticks, std::vector<ScenarioEvent>& events) {
-    std::ifstream f(path);
-    if (!f) return false;
-    std::string s((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
-
-    auto findInt = [&](const std::string& blk, const std::string& key, int def) -> int {
-        std::string pat = "\"" + key + "\"";
-        size_t p = blk.find(pat);
-        if (p == std::string::npos) return def;
-        p = blk.find(':', p + pat.size());
-        if (p == std::string::npos) return def;
-        ++p;
-        while (p < blk.size() && (blk[p] == ' ' || blk[p] == '\t' || blk[p] == '\n' || blk[p] == '\r')) ++p;
-        return std::atoi(blk.c_str() + p);
-    };
-    auto findDouble = [&](const std::string& blk, const std::string& key, double def) -> double {
-        std::string pat = "\"" + key + "\"";
-        size_t p = blk.find(pat);
-        if (p == std::string::npos) return def;
-        p = blk.find(':', p + pat.size());
-        if (p == std::string::npos) return def;
-        ++p;
-        while (p < blk.size() && (blk[p] == ' ' || blk[p] == '\t' || blk[p] == '\n' || blk[p] == '\r')) ++p;
-        return std::strtod(blk.c_str() + p, nullptr);
-    };
-    auto findBool = [&](const std::string& blk, const std::string& key, bool def) -> bool {
-        std::string pat = "\"" + key + "\"";
-        size_t p = blk.find(pat);
-        if (p == std::string::npos) return def;
-        p = blk.find(':', p + pat.size());
-        if (p == std::string::npos) return def;
-        ++p;
-        while (p < blk.size() && (blk[p] == ' ' || blk[p] == '\t' || blk[p] == '\n' || blk[p] == '\r')) ++p;
-        if (blk.compare(p, 4, "true") == 0) return true;
-        if (blk.compare(p, 5, "false") == 0) return false;
-        return def;
-    };
-    auto findStr = [&](const std::string& blk, const std::string& key) -> std::string {
-        std::string pat = "\"" + key + "\"";
-        size_t p = blk.find(pat);
-        if (p == std::string::npos) return "";
-        p = blk.find(':', p + pat.size());
-        if (p == std::string::npos) return "";
-        p = blk.find('"', p + 1);
-        if (p == std::string::npos) return "";
-        size_t e = blk.find('"', p + 1);
-        if (e == std::string::npos) return "";
-        return blk.substr(p + 1, e - p - 1);
-    };
-
-    seed = findInt(s, "seed", seed);
-    ticks = findInt(s, "ticks", ticks);
-
-    size_t evPos = s.find("\"events\"");
-    if (evPos == std::string::npos) return true;
-    size_t arrStart = s.find('[', evPos);
-    size_t arrEnd = s.find(']', arrStart);
-    if (arrStart == std::string::npos || arrEnd == std::string::npos) return true;
-
-    size_t p = arrStart;
-    while (p < arrEnd) {
-        size_t ob = s.find('{', p);
-        if (ob == std::string::npos || ob >= arrEnd) break;
-        size_t cb = s.find('}', ob);
-        if (cb == std::string::npos || cb > arrEnd) break;
-        std::string obj = s.substr(ob, cb - ob + 1);
-        ScenarioEvent ev;
-        ev.tick = findInt(obj, "tick", 0);
-        ev.type = findStr(obj, "type");
-        ev.x = findInt(obj, "x", 0);
-        ev.y = findInt(obj, "y", 0);
-        std::string kstr = findStr(obj, "key");
-        ev.key = kstr.empty() ? findInt(obj, "key", 0) : nameToMacKey(kstr);
-        ev.down = findBool(obj, "down", false);
-        ev.subMs = findDouble(obj, "subMs", 5.0);
-        if (ev.tick > 0 && !ev.type.empty()) events.push_back(std::move(ev));
-        p = cb + 1;
-    }
-    return true;
+bb::Scenario readScenario(const std::string& path) {
+    bb::Scenario input;
+    std::string error;
+    if (!bb::loadScenario(path, input, error)) throw std::runtime_error(path + ": " + error);
+    return input;
 }
 
-} // namespace
+bool sameFile(const std::string& a, const std::string& b) {
+    if (a.empty() || b.empty()) return false;
+    std::error_code ec;
+    return fs::absolute(a).lexically_normal() == fs::absolute(b).lexically_normal() ||
+           fs::equivalent(a, b, ec);
+}
 
-int main(int argc, char** argv) {
-    if (argc < 2) {
-        std::fprintf(stderr, "Usage: bb_headless <ttbattleblitz.zip> [--scenario FILE] [--ticks N] [--seed S] [--out DIR] [--dump T1,T2,...] [--trace FILE]\n");
-        return 1;
+int run(int argc, char** argv) {
+    if (argc == 3 && std::string(argv[1]) == "--inspect-scenario") {
+        std::cout << readScenario(argv[2]).canonicalJson() << '\n';
+        return 0;
+    }
+    if (argc < 2 || std::string(argv[1]) == "--help") {
+        std::puts("bb_headless <zip|directory|game.dcr> [--scenario FILE] [--ticks N] [--seed N]\n"
+                  "    [--trace FILE] [--trace-json FILE] [--require-reference] [--require-static]\n"
+                  "    [--check-data] [--dump 1,30,60 --out DIR]\n"
+                  "bb_headless --inspect-scenario FILE");
+        return argc < 2 ? 1 : 0;
     }
 
-    std::string zipPath = argv[1];
-    std::string scenarioPath;
-    int ticks = 60;
-    int ticksOverride = -1;
-    int32_t seed = 1;
-    bool seedOverride = false;
-    std::string outDir;
-    std::string traceFile;
+    const std::string package = argv[1];
+    std::string scenarioPath, textPath, jsonPath, outDir;
+    int ticks = 0, seed = 0;
+    bool overrideSeed = false, requireReference = false, requireStatic = false, checkData = false;
     std::vector<int> dumpTicks;
-    std::vector<ScenarioEvent> events;
-
     for (int i = 2; i < argc; ++i) {
-        std::string a = argv[i];
-        if (a == "--scenario" && i + 1 < argc) scenarioPath = argv[++i];
-        else if (a == "--ticks" && i + 1 < argc) ticksOverride = std::atoi(argv[++i]);
-        else if (a == "--seed" && i + 1 < argc) { seed = std::atoi(argv[++i]); seedOverride = true; }
-        else if (a == "--out" && i + 1 < argc) outDir = argv[++i];
-        else if (a == "--trace" && i + 1 < argc) traceFile = argv[++i];
-        else if (a == "--dump" && i + 1 < argc) {
-            std::stringstream ss(argv[++i]);
-            std::string item;
-            while (std::getline(ss, item, ',')) dumpTicks.push_back(std::atoi(item.c_str()));
-        }
+        const std::string arg = argv[i];
+        auto value = [&]() -> std::string {
+            if (++i >= argc || !*argv[i]) throw std::invalid_argument("Missing value for " + arg);
+            return argv[i];
+        };
+        if (arg == "--scenario") scenarioPath = value();
+        else if (arg == "--trace") textPath = value();
+        else if (arg == "--trace-json") jsonPath = value();
+        else if (arg == "--out") outDir = value();
+        else if (arg == "--require-reference") requireReference = true;
+        else if (arg == "--require-static") requireStatic = true;
+        else if (arg == "--check-data") checkData = true;
+        else if (arg == "--seed") { seed = integer(value()); overrideSeed = true; }
+        else if (arg == "--ticks") {
+            ticks = integer(value());
+            if (ticks < 1) throw std::invalid_argument("--ticks must be positive");
+        } else if (arg == "--dump") {
+            std::stringstream ss(value());
+            std::string token;
+            while (std::getline(ss, token, ',')) dumpTicks.push_back(integer(token));
+        } else throw std::invalid_argument("Unknown option: " + arg);
     }
+    if (checkData && (!scenarioPath.empty() || !textPath.empty() || !jsonPath.empty() || ticks ||
+                      overrideSeed || !dumpTicks.empty() || !outDir.empty()))
+        throw std::invalid_argument("--check-data cannot run a replay");
 
-    if (!scenarioPath.empty()) {
-        int32_t sSeed = seed;
-        int sTicks = ticks;
-        if (!loadScenarioJson(scenarioPath, sSeed, sTicks, events)) {
-            std::fprintf(stderr, "Failed to load scenario: %s\n", scenarioPath.c_str());
-            return 1;
-        }
-        if (!seedOverride) seed = sSeed;
-        ticks = sTicks;
+    auto input = scenarioPath.empty() ? bb::Scenario{} : readScenario(scenarioPath);
+    if (overrideSeed) input.seed = seed;
+    if (ticks) {
+        input.ticks = ticks;
+        std::erase_if(input.events, [ticks](const auto& ev) { return ev.tick > ticks; });
     }
-    if (ticksOverride > 0) ticks = ticksOverride;
+    // Director's millisecond clock is a signed 32-bit integer.
+    if (input.ticks >= std::numeric_limits<int32_t>::max() / bb::DirectorEngine::kFrameMs)
+        throw std::invalid_argument("Duration exceeds the Director clock range");
+    if (sameFile(jsonPath, textPath)) throw std::invalid_argument("Use distinct trace files");
+    for (const auto& path : {jsonPath, textPath})
+        if (sameFile(path, scenarioPath) || sameFile(path, package))
+            throw std::invalid_argument("Trace would overwrite an input file");
+    if (outDir.empty() && !dumpTicks.empty()) throw std::invalid_argument("--dump requires --out");
+    for (int dt : dumpTicks)
+        if (dt < 1 || dt > input.ticks) throw std::invalid_argument("--dump tick outside replay");
 
     bb::ZipArchive pkg;
-    std::string err;
-    if (!bb::loadGamePackage(zipPath, pkg, err)) {
-        std::fprintf(stderr, "Package load failed: %s\n", err.c_str());
-        return 1;
-    }
     bb::GameData game;
-    if (!bb::loadGameData(pkg, game, err)) {
-        std::fprintf(stderr, "Director load failed: %s\n", err.c_str());
-        return 1;
-    }
+    std::string err;
+    if (!bb::loadGamePackage(package, pkg, err) || !bb::loadGameData(pkg, game, err))
+        throw std::runtime_error("Cannot load package: " + err);
+    if (pkg.usesFile(jsonPath) || pkg.usesFile(textPath))
+        throw std::invalid_argument("Trace would overwrite a game file");
+    for (const auto& warning : game.warnings) std::cerr << "Warning: " << warning << '\n';
+    if (requireReference && !game.referenceData) throw std::runtime_error("Reference data required");
 
     bb::DirectorEngine engine(&game);
     bb::registerStaticRecompiledScripts(engine);
+    const auto coverage = engine.handlerCoverage();
+    std::cout << "Data: " << game.contentSha1 << (game.referenceData ? " reference" : " modified")
+              << " | static handlers=" << coverage.matched << "/" << coverage.expected
+              << " | registered=" << coverage.registered << '\n';
+    if (requireStatic && !coverage.complete())
+        throw std::runtime_error("Missing or mismatched static handlers for these game files");
+    if (checkData) return 0;
+
+    std::ofstream text, json;
+    auto open = [](std::ofstream& stream, const std::string& path) {
+        if (path.empty()) return;
+        stream.open(path, std::ios::binary);
+        if (!stream) throw std::runtime_error("Cannot write trace: " + path);
+    };
+    open(text, textPath);
+    open(json, jsonPath);
+    if (!outDir.empty()) fs::create_directories(outDir);
+    std::cout << "Mode: " << bb::executionMode(engine) << " | seed=" << input.seed
+              << " | ticks=" << input.ticks << " | events=" << input.events.size() << '\n';
     engine.audio().setVirtualClock(true, 0.0);
-    engine.setRandomSeed(seed);
+    engine.setRandomSeed(input.seed);
     engine.startMovie();
+    if (json.is_open()) bb::startTrace(json, engine, input);
 
-    if (!outDir.empty()) std::filesystem::create_directories(outDir);
-    std::ofstream trace;
-    if (!traceFile.empty()) trace.open(traceFile);
-
-    std::printf("Mode: %s | seed=%d | ticks=%d | events=%zu\n",
-                engine.isUsingStaticRecomp() ? "STATIC-RECOMP" : "BYTECODE-VM",
-                seed, ticks, events.size());
-
-    // Group events by tick
-    std::map<int, std::vector<ScenarioEvent>> byTick;
-    for (const auto& ev : events) byTick[ev.tick].push_back(ev);
-
+    std::map<int, std::vector<bb::ScenarioEvent>> byTick;
+    for (const auto& ev : input.events) byTick[ev.tick].push_back(ev);
     double clock = 0.0;
-    for (int t = 1; t <= ticks; ++t) {
-        double prevClock = clock;
+    for (int tick = 1; tick <= input.ticks; ++tick) {
+        const double start = clock;
         clock += bb::DirectorEngine::kFrameMs;
-
-        std::vector<bb::KeyTransition> kts;
-        auto it = byTick.find(t);
-        if (it != byTick.end()) {
+        std::vector<bb::KeyTransition> keys;
+        if (auto it = byTick.find(tick); it != byTick.end()) {
             for (const auto& ev : it->second) {
-                if (ev.type == "down") engine.queueMouseEvent(bb::MouseEvent::Type::Down, ev.x, ev.y);
-                else if (ev.type == "up") engine.queueMouseEvent(bb::MouseEvent::Type::Up, ev.x, ev.y);
-                else if (ev.type == "move") engine.setMousePos(ev.x, ev.y);
-                else if (ev.type == "key") {
-                    kts.push_back({prevClock + ev.subMs, ev.key, ev.down});
-                }
+                if (ev.type == "move") engine.setMousePos(ev.x, ev.y);
+                else if (ev.type == "key") keys.push_back({start + ev.subMs, ev.key, ev.down});
+                else engine.queueMouseEvent(ev.type == "down" ? bb::MouseEvent::Type::Down :
+                                            bb::MouseEvent::Type::Up, ev.x, ev.y);
             }
         }
-
-        engine.runTick(clock, kts);
-
-        if (trace) {
-            trace << t << " f=" << engine.currentFrame() << " rng=" << engine.getRandomSeed();
-            bb::LVal gv = engine.getGlobal("g");
-            if (gv.kind == bb::LVal::Kind::Instance && gv.inst) {
-                bb::LVal scr = engine.getSelfProp(gv.inst, "screen");
-                if (scr.kind == bb::LVal::Kind::Instance && scr.inst) {
-                    bb::LVal pl = engine.getSelfProp(scr.inst, "player");
-                    bb::LVal en = engine.getSelfProp(scr.inst, "enemy");
-                    if (pl.kind == bb::LVal::Kind::Instance && pl.inst &&
-                        en.kind == bb::LVal::Kind::Instance && en.inst) {
-                        auto pPos = engine.getSelfProp(pl.inst, "pos");
-                        auto ePos = engine.getSelfProp(en.inst, "pos");
-                        trace << " P=(" << (pPos.pt ? pPos.pt->locH : 0) << "," << (pPos.pt ? pPos.pt->locV : 0)
-                              << " m=" << engine.getSelfProp(pl.inst, "currmove").toInt()
-                              << " hp=" << engine.getSelfProp(pl.inst, "health").toInt()
-                              << " d=" << engine.getSelfProp(pl.inst, "dir").toInt() << ")"
-                              << " E=(" << (ePos.pt ? ePos.pt->locH : 0) << "," << (ePos.pt ? ePos.pt->locV : 0)
-                              << " m=" << engine.getSelfProp(en.inst, "currmove").toInt()
-                              << " hp=" << engine.getSelfProp(en.inst, "health").toInt()
-                              << " d=" << engine.getSelfProp(en.inst, "dir").toInt() << ")";
-                    }
-                }
-            }
-            trace << "\n";
+        std::stable_sort(keys.begin(), keys.end(), [](const auto& a, const auto& b) {
+            return a.timeMs < b.timeMs;
+        });
+        engine.runTick(clock, keys);
+        if (json.is_open() || text.is_open()) {
+            bb::traceTick(json.is_open() ? &json : nullptr, text.is_open() ? &text : nullptr, engine);
+            if (!json || !text) throw std::runtime_error("Trace write failed at tick " + std::to_string(tick));
         }
-        for (int dt : dumpTicks) {
-            if (dt == t && !outDir.empty()) {
-                char fn[512];
-                std::snprintf(fn, sizeof(fn), "%s/t%04d_f%04d.png",
-                              outDir.c_str(), t, engine.currentFrame());
-                engine.stage().savePng(fn);
-                std::printf("Saved %s (frame=%d, rng=%d)\n", fn, engine.currentFrame(), engine.getRandomSeed());
-            }
+        if (std::find(dumpTicks.begin(), dumpTicks.end(), tick) != dumpTicks.end()) {
+            char name[64];
+            std::snprintf(name, sizeof(name), "t%04d_f%04d.png", tick, engine.currentFrame());
+            auto path = (fs::path(outDir) / name).string();
+            if (!engine.stage().savePng(path)) throw std::runtime_error("Cannot write " + path);
+            std::cout << "Saved " << path << '\n';
         }
     }
-
-    // Compute quick framebuffer FNV-1a hash for deterministic bytecode vs static-recomp parity check!
-    uint64_t fbHash = 14695981039346656037ULL;
-    for (uint32_t px : engine.stage().framebuffer()) {
-        fbHash ^= px;
-        fbHash *= 1099511628211ULL;
+    if (json.is_open()) {
+        bb::endTrace(json, engine);
+        json.close();
     }
+    if (text.is_open()) text.close();
+    if (!json || !text) throw std::runtime_error("Trace finalization failed");
+    if (requireStatic && (!engine.staticCalls() || engine.bytecodeCalls()))
+        throw std::runtime_error("Static execution requirement failed");
     std::printf("Done: tick=%d frame=%d rng=%d fbHash=%016llx\n",
-                ticks, engine.currentFrame(), engine.getRandomSeed(),
-                static_cast<unsigned long long>(fbHash));
+                input.ticks, engine.currentFrame(), engine.getRandomSeed(),
+                static_cast<unsigned long long>(bb::frameHash(engine)));
     return 0;
+}
+} // namespace
+
+int main(int argc, char** argv) {
+    try {
+        return run(argc, argv);
+    } catch (const std::exception& e) {
+        std::cerr << "bb_headless: " << e.what() << '\n';
+        return 1;
+    }
 }

@@ -11,6 +11,9 @@ struct ZipArchive {
     std::map<std::string, std::vector<uint8_t>> files;
     std::string sha1Hex;
     std::string sourcePath;
+    // Preserve exact names when a directory contains nested or mixed-case files.
+    std::vector<std::string> inputFiles;
+    bool usesFile(const std::string& path) const;
 };
 
 // Computes lowercase hex SHA-1 of raw bytes.

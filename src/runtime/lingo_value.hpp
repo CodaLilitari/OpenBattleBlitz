@@ -276,6 +276,8 @@ LVal lingoMod(const LVal& a, const LVal& b);
 LVal lingoNeg(const LVal& a);
 bool lingoEquals(const LVal& a, const LVal& b);
 int lingoCompare(const LVal& a, const LVal& b);
+bool lingoLess(const LVal& a, const LVal& b);
+bool lingoLessEqual(const LVal& a, const LVal& b);
 LVal lingoJoinStr(const LVal& a, const LVal& b);
 LVal lingoJoinPadStr(const LVal& a, const LVal& b);
 bool lingoContainsStr(const LVal& haystack, const LVal& needle);

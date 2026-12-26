@@ -218,6 +218,7 @@ struct CastLibData {
     std::string lowerName;
     bool external = false;
     std::string fileName;
+    std::string initialFileName; // Movie link, which may point at an empty cast.
     int minMember = 1;
     std::map<int, std::shared_ptr<MemberData>> members;
     std::unordered_map<std::string, std::shared_ptr<MemberData>> byLowerName;
@@ -236,7 +237,9 @@ struct ScoreData {
 };
 
 struct GameData {
-    std::string sha1Hex;
+    std::string sha1Hex;      // Container, empty for a directory.
+    std::string contentSha1;  // Same for matching files across directories and ZIPs.
+    bool referenceData = false;
     std::vector<CastLibData> castLibs; // index 0 = castLib 1
     std::unordered_map<std::string, int> castLibByLowerName;
     ScoreData score;

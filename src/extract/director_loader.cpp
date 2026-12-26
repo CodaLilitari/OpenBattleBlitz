@@ -331,10 +331,16 @@ struct CastListEntry {
     std::string name;
     std::string path;
     int preload = 0;
-    int minMember = 1;
+    int minMember = 0;
     int maxMember = 0;
     int id = 0;
 };
+
+const std::vector<uint8_t>* readConfig(DirectorFile& file) {
+    auto ids = file.idsWithTag("DRCF");
+    if (ids.empty()) ids = file.idsWithTag("VWCF");
+    return ids.empty() ? nullptr : file.chunk(ids.front());
+}
 
 std::vector<CastListEntry> readCastList(DirectorFile& f) {
     std::vector<CastListEntry> out;
@@ -1208,37 +1214,83 @@ int GameData::findScriptByCastMember(int castLib, int member) const {
 // =========================================================================
 // Main loader: ZipArchive -> GameData
 // =========================================================================
-bool loadGameData(const ZipArchive& pkg, GameData& out, std::string& error) {
-    out = GameData{};
-    out.sha1Hex = pkg.sha1Hex;
+namespace {
 
-    auto gameIt = pkg.files.find("game.dcr");
-    if (gameIt == pkg.files.end()) {
-        error = "game.dcr missing from package";
+// File identities from the supported package. Packaging, paths and case may
+// differ. These identifiers are for reproducibility, not authentication.
+constexpr struct { const char* name; const char* sha1; } requiredFiles[] = {
+    {"char_beastboy.cct",    "ec75749571ba7e6ae911542441c402fc2a770ce1"},
+    {"char_cinderblock.cct", "2a9d48787770729ccc4f67bd08171fa4e4a9b194"},
+    {"char_cyborg.cct",      "d43111cb7d9206116ac202f084f88cda9a1ffb9a"},
+    {"char_gizmo.cct",       "f9abf18c3d22a23e18be7b475698978be0b20371"},
+    {"char_jinx.cct",        "7039a81cbb85327742bcf8df784892785f1441d1"},
+    {"char_mammoth.cct",     "ba49ee5ed9c37ad80cf959f50019f9b6231c0092"},
+    {"char_plasmus.cct",     "d32900ba7746bb9552cedfeda58264364e2235d6"},
+    {"char_raven.cct",       "bf9f05bbfe0de63d73f634b8b1bce5354eaaf1d7"},
+    {"char_robin.cct",       "b916b71e6816175b5dd6353137b498aaf66c4299"},
+    {"char_shared.cct",      "f56428e941767d71cb484309b302b1563b727885"},
+    {"char_starfire.cct",    "81832380b6218e02fad68d9a0b7a6ba196a92be9"},
+    {"dirapi.dll",           "68d31023861615f4af0c9e8a45c444a4cc9f1992"},
+    {"game.dcr",             "887613cf49e1f05fc41723f2ed9dfb21c3c2d28e"},
+};
+
+bool identifyData(const ZipArchive& pkg, GameData& out, std::string& error) {
+    std::string missing;
+    for (const auto& file : requiredFiles) {
+        auto it = pkg.files.find(file.name);
+        if (it == pkg.files.end() || it->second.empty()) {
+            if (!missing.empty()) missing += ", ";
+            missing += file.name;
+        }
+    }
+    if (!missing.empty()) {
+        error = "Missing or empty game files: " + missing;
         return false;
     }
+    std::string manifest;
+    out.referenceData = true;
+    for (const auto& file : requiredFiles) {
+        const auto& bytes = pkg.files.at(file.name);
+        auto hash = computeSha1Hex(bytes.data(), bytes.size());
+        manifest += std::string(file.name) + " " + hash + "\n";
+        if (hash != file.sha1) {
+            out.referenceData = false;
+            out.warnings.push_back(std::string("Different from reference package: ") + file.name);
+        }
+    }
+    out.contentSha1 = computeSha1Hex(reinterpret_cast<const uint8_t*>(manifest.data()), manifest.size());
+    return true;
+}
+} // namespace
 
-    std::map<int, std::vector<uint8_t>> dirapiRes;
-    auto dirapiIt = pkg.files.find("dirapi.dll");
-    if (dirapiIt != pkg.files.end()) {
-        dirapiRes = readPeResources(dirapiIt->second, 10 /* RT_RCDATA */);
+bool loadGameData(const ZipArchive& pkg, GameData& out, std::string& error) {
+    error.clear();
+    out = GameData{};
+    out.sha1Hex = pkg.sha1Hex;
+    if (!identifyData(pkg, out, error)) return false;
+
+    const auto dirapiRes = readPeResources(pkg.files.at("dirapi.dll"), 10 /* RT_RCDATA */);
+    for (int id : {41, 42, 43, 44, 45, 46, 47, 141, 142}) {
+        auto resource = dirapiRes.find(id);
+        std::vector<uint32_t> palette;
+        if (resource == dirapiRes.end() || !decodePaletteResource(resource->second, palette)) {
+            error = "dirapi.dll missing or invalid palette resource " + std::to_string(id);
+            return false;
+        }
     }
     BuiltInPalettes builtIns(dirapiRes);
 
     DirectorFile gameFile;
-    if (!gameFile.open(gameIt->second, error)) return false;
+    if (!gameFile.open(pkg.files.at("game.dcr"), error)) {
+        error = "game.dcr: " + error;
+        return false;
+    }
 
     KeyTable gameKeys;
     gameKeys.load(gameFile);
 
     // Movie config (DRCF/VWCF)
-    int cfgId = -1;
-    {
-        auto ids = gameFile.idsWithTag("DRCF");
-        if (ids.empty()) ids = gameFile.idsWithTag("VWCF");
-        if (!ids.empty()) cfgId = ids[0];
-    }
-    const auto* cfgChunk = (cfgId >= 0) ? gameFile.chunk(cfgId) : nullptr;
+    const auto* cfgChunk = readConfig(gameFile);
     if (!cfgChunk || cfgChunk->size() < 56) {
         error = "game.dcr missing DRCF/VWCF movie config";
         return false;
@@ -1296,17 +1348,23 @@ bool loadGameData(const ZipArchive& pkg, GameData& out, std::string& error) {
         } else {
             rl->fileName = ce.name + ".cct";
             auto extIt = pkg.files.find(toLower(rl->fileName));
-            if (extIt != pkg.files.end()) {
-                std::string extErr;
-                if (rl->ownedFile.open(extIt->second, extErr)) {
-                    rl->file = &rl->ownedFile;
-                    rl->ownedKeys.load(rl->ownedFile);
-                    rl->keys = &rl->ownedKeys;
-                    auto cids = rl->ownedFile.idsWithTag("CAS*");
-                    if (!cids.empty()) rl->castId = cids[0];
-                    auto ecl = readCastList(rl->ownedFile);
-                    if (!ecl.empty() && ecl[0].minMember > 0) rl->minMember = ecl[0].minMember;
-                }
+            if (extIt == pkg.files.end() || !rl->ownedFile.open(extIt->second, error)) {
+                error = toLower(rl->fileName) + ": " + (extIt == pkg.files.end() ? "missing external cast" : error);
+                return false;
+            }
+            rl->file = &rl->ownedFile;
+            rl->ownedKeys.load(rl->ownedFile);
+            rl->keys = &rl->ownedKeys;
+            auto cids = rl->ownedFile.idsWithTag("CAS*");
+            if (!cids.empty()) rl->castId = cids[0];
+            auto ecl = readCastList(rl->ownedFile);
+            if (!ecl.empty() && ecl[0].minMember > 0) {
+                rl->minMember = ecl[0].minMember;
+            } else if (const auto* cfg = readConfig(rl->ownedFile); cfg && cfg->size() >= 16) {
+                // External casts can omit MCsL. CAS* index zero then maps to
+                // the first member declared by that cast's movie config.
+                int first = beI16(cfg->data(), 12);
+                if (first > 0) rl->minMember = first;
             }
         }
 
@@ -1343,6 +1401,8 @@ bool loadGameData(const ZipArchive& pkg, GameData& out, std::string& error) {
         cl.lowerName = toLower(rl->name);
         cl.external = rl->external;
         cl.fileName = rl->fileName;
+        const auto& original = castList[i].path;
+        cl.initialFileName = original.substr(original.find_last_of("/\\:") + 1);
         cl.minMember = rl->minMember;
         out.castLibByLowerName[cl.lowerName] = cl.number;
 
@@ -1711,6 +1771,25 @@ bool loadGameData(const ZipArchive& pkg, GameData& out, std::string& error) {
         out.score.sprites = std::move(dec.sprites);
         out.score.frameScripts = std::move(dec.frameScripts);
         out.score.palettes = std::move(dec.palettes);
+    }
+
+    if (out.score.frameCount < 1 || out.score.frameScripts.empty() || out.score.sprites.empty() ||
+        out.scripts.empty() || out.movieScriptIndices.empty()) {
+        error = "game.dcr contains no usable score or movie scripts";
+        return false;
+    }
+    for (const auto& cl : out.castLibs) {
+        if (!cl.external) continue;
+        bool bitmap = false, sound = false;
+        for (const auto& entry : cl.members) {
+            const auto& m = entry.second;
+            bitmap |= m && m->bitmap && !m->bitmap->pixels.empty();
+            sound |= m && m->sound && !m->sound->mp3Bytes.empty();
+        }
+        if (!bitmap || !sound) {
+            error = toLower(cl.fileName) + ": empty or incomplete external cast";
+            return false;
+        }
     }
 
     int vwlbId = gameKeys.ownedFirst(1024, "VWLB");

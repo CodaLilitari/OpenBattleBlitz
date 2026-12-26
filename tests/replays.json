@@ -1,0 +1,543 @@
+{
+  "schema": 1,
+  "source": "kodycode/tt-battle-blitz-port",
+  "revision": "d59b3822d91453d255cc046413d1a77c1bb3e8f5",
+  "archiveSha1": "b41c01eeedcef3c707decef5a52ffeff7de93dd5",
+  "contentSha1": "3e7c90520298a32c458860a784ac9a7a9d752367",
+  "cases": {
+    "diff_expert": {
+      "sha256": "ba95038a6e2858b647cb1a83b16bcaf5180bc565849ad0271a420d0a77c28abe",
+      "scenarioSha1": "4d2cef8a7740cec600c880c24d7ba8b0b919ffa0",
+      "inputSha1": "650530ccbd9a3b9d2c39ede3405c862520dfc39f",
+      "seed": 12345,
+      "ticks": 1749,
+      "events": 127,
+      "checks": [
+        {"tick": 1, "frame": 1, "screen": 0, "playerID": 1, "enemyID": 6, "defeatedEnemies": "0000000000", "unlockedEnemies": "1000010000", "victories": 0, "inFight": false},
+        {"tick": 2, "frame": 30, "screen": 1, "playerID": 1, "enemyID": 6, "inFight": false},
+        {"tick": 40, "frame": 55, "screen": 2, "playerID": 1, "enemyID": 6, "inFight": false},
+        {"tick": 250, "frame": 180, "screen": 3, "playerID": 1, "enemyID": 6, "defeatedEnemies": "0000000000", "unlockedEnemies": "1000010000", "victories": 0, "inFight": false},
+        {"tick": 355, "frame": 545, "screen": 5, "playerID": 1, "enemyID": 6, "inFight": false},
+        {"tick": 538, "frame": 615, "screen": 6, "playerID": 1, "enemyID": 6, "paused": 0, "fight.roundNum": 1, "fight.roundState": 0, "fight.playerWins": 0, "fight.enemyWins": 0, "fight.clock": 90, "fight.player.health": 1000, "fight.player.currMove": 1, "fight.enemy.health": 2000, "fight.enemy.currMove": 1},
+        {"tick": 837, "frame": 726, "screen": 6, "playerID": 1, "enemyID": 6, "paused": 0, "fight.roundNum": 1, "fight.roundState": 2, "fight.playerWins": 0, "fight.enemyWins": 1, "fight.clock": 84, "fight.player.health": 0, "fight.player.currMove": 2, "fight.enemy.health": 1950, "fight.enemy.currMove": 23},
+        {"tick": 933, "frame": 615, "screen": 6, "playerID": 1, "enemyID": 6, "paused": 0, "fight.roundNum": 2, "fight.roundState": 0, "fight.playerWins": 0, "fight.enemyWins": 1, "fight.clock": 90, "fight.player.health": 1000, "fight.player.currMove": 1, "fight.enemy.health": 2000, "fight.enemy.currMove": 1},
+        {"tick": 1397, "frame": 726, "screen": 6, "playerID": 1, "enemyID": 6, "paused": 0, "fight.roundNum": 2, "fight.roundState": 2, "fight.playerWins": 0, "fight.enemyWins": 2, "fight.clock": 79, "fight.player.health": 0, "fight.player.currMove": 9, "fight.enemy.health": 1900, "fight.enemy.currMove": 22},
+        {"tick": 1598, "frame": 180, "screen": 3, "playerID": 1, "enemyID": 6, "paused": null, "defeatedEnemies": "0000000000", "unlockedEnemies": "1000010000", "victories": 0, "inFight": false},
+        {"tick": 1749, "frame": 204, "screen": 3, "playerID": 1, "enemyID": 6, "defeatedEnemies": "0000000000", "unlockedEnemies": "1000010000", "victories": 0, "inFight": false, "rngState": 3818935597}
+      ]
+    },
+    "diff_intermediate": {
+      "sha256": "7f64d53ebe9f043ee02434b096ae75c677c04239770c4697230c917262a464fb",
+      "scenarioSha1": "ac14deb8913483f5cb80f023df2d03ca8b1e5680",
+      "inputSha1": "27e1c48c089b75661a3bff7495373d3850565e87",
+      "seed": 12345,
+      "ticks": 2524,
+      "events": 357,
+      "checks": [
+        {"tick": 1, "frame": 1, "screen": 0, "playerID": 1, "enemyID": 6, "defeatedEnemies": "0000000000", "unlockedEnemies": "1000010000", "victories": 0, "inFight": false},
+        {"tick": 2, "frame": 30, "screen": 1, "playerID": 1, "enemyID": 6, "inFight": false},
+        {"tick": 40, "frame": 55, "screen": 2, "playerID": 1, "enemyID": 6, "inFight": false},
+        {"tick": 250, "frame": 180, "screen": 3, "playerID": 1, "enemyID": 6, "defeatedEnemies": "0000000000", "unlockedEnemies": "1000010000", "victories": 0, "inFight": false},
+        {"tick": 355, "frame": 545, "screen": 5, "playerID": 1, "enemyID": 6, "inFight": false},
+        {"tick": 538, "frame": 615, "screen": 6, "playerID": 1, "enemyID": 6, "paused": 0, "fight.roundNum": 1, "fight.roundState": 0, "fight.playerWins": 0, "fight.enemyWins": 0, "fight.clock": 90, "fight.player.health": 1000, "fight.player.currMove": 1, "fight.enemy.health": 1500, "fight.enemy.currMove": 1},
+        {"tick": 1554, "frame": 726, "screen": 6, "playerID": 1, "enemyID": 6, "paused": 0, "fight.roundNum": 1, "fight.roundState": 2, "fight.playerWins": 0, "fight.enemyWins": 1, "fight.clock": 60, "fight.player.health": 0, "fight.player.currMove": 2, "fight.enemy.health": 551, "fight.enemy.currMove": 23},
+        {"tick": 1650, "frame": 615, "screen": 6, "playerID": 1, "enemyID": 6, "paused": 0, "fight.roundNum": 2, "fight.roundState": 0, "fight.playerWins": 0, "fight.enemyWins": 1, "fight.clock": 90, "fight.player.health": 1000, "fight.player.currMove": 1, "fight.enemy.health": 1500, "fight.enemy.currMove": 1},
+        {"tick": 2172, "frame": 726, "screen": 6, "playerID": 1, "enemyID": 6, "paused": 0, "fight.roundNum": 2, "fight.roundState": 2, "fight.playerWins": 0, "fight.enemyWins": 2, "fight.clock": 77, "fight.player.health": 0, "fight.player.currMove": 7, "fight.enemy.health": 1361, "fight.enemy.currMove": 22},
+        {"tick": 2373, "frame": 180, "screen": 3, "playerID": 1, "enemyID": 6, "paused": null, "defeatedEnemies": "0000000000", "unlockedEnemies": "1000010000", "victories": 0, "inFight": false},
+        {"tick": 2524, "frame": 204, "screen": 3, "playerID": 1, "enemyID": 6, "defeatedEnemies": "0000000000", "unlockedEnemies": "1000010000", "victories": 0, "inFight": false, "rngState": 749447011}
+      ]
+    },
+    "fighter_beastboy": {
+      "sha256": "054f1b1265ee6c24e12eeeefbb5ad49f1d5dbfc0a2cfa7e8c9dda53c1d0f5f76",
+      "scenarioSha1": "286130b5c3a06213445520e478d329c69e1bf49c",
+      "inputSha1": "bc4e28e4e2ac93fb7f366ccdffde37b00762335e",
+      "seed": 12345,
+      "ticks": 2400,
+      "events": 97,
+      "checks": [
+        {"tick": 1, "frame": 1, "screen": 0, "playerID": 1, "enemyID": 6, "defeatedEnemies": "0000000000", "unlockedEnemies": "1000010000", "victories": 0, "inFight": false},
+        {"tick": 2, "frame": 30, "screen": 1, "playerID": 1, "enemyID": 6, "inFight": false},
+        {"tick": 40, "frame": 55, "screen": 2, "playerID": 1, "enemyID": 6, "inFight": false},
+        {"tick": 250, "frame": 180, "screen": 3, "playerID": 1, "enemyID": 6, "defeatedEnemies": "0000000000", "unlockedEnemies": "1000010000", "victories": 0, "inFight": false},
+        {"tick": 355, "frame": 545, "screen": 5, "playerID": 5, "enemyID": 6, "inFight": false},
+        {"tick": 538, "frame": 615, "screen": 6, "playerID": 5, "enemyID": 6, "paused": 0, "fight.roundNum": 1, "fight.roundState": 0, "fight.playerWins": 0, "fight.enemyWins": 0, "fight.clock": 90, "fight.player.health": 1000, "fight.player.currMove": 1, "fight.enemy.health": 1000, "fight.enemy.currMove": 1},
+        {"tick": 699, "frame": 726, "screen": 6, "playerID": 5, "enemyID": 6, "paused": 0, "fight.roundNum": 1, "fight.roundState": 0, "fight.playerWins": 0, "fight.enemyWins": 0, "fight.clock": 89, "fight.player.health": 800, "fight.player.currMove": 1, "fight.player.x": -450, "fight.player.y": 0, "fight.player.nextMove": 9, "fight.player.nextMoveArg": 20, "fight.player.moveState": null, "fight.enemy.health": 1000, "fight.enemy.currMove": 1, "fight.enemy.x": -45, "fight.enemy.y": 0, "fight.enemy.nextMove": 0, "fight.enemy.nextMoveArg": 0, "fight.enemy.moveState": null},
+        {"tick": 2400, "frame": 726, "screen": 6, "playerID": 5, "enemyID": 6, "paused": 0, "defeatedEnemies": "0000000000", "unlockedEnemies": "1000010000", "victories": 0, "fight.roundNum": 1, "fight.roundState": 0, "fight.playerWins": 0, "fight.enemyWins": 0, "fight.clock": 32, "fight.player.health": 345, "fight.player.currMove": 1, "fight.enemy.health": 726, "fight.enemy.currMove": 1, "rngState": 1028723059}
+      ]
+    },
+    "fighter_cinderblock": {
+      "sha256": "1b959fed190fd45f6ccbfe6485788b32cd4f50a4ba9333ce1a8f33d153d597d0",
+      "scenarioSha1": "6320f7cc79f803afd7f293610ccf2409606cb0f0",
+      "inputSha1": "be2e8097298c71486746ed50af86475ce95f8086",
+      "seed": 12345,
+      "ticks": 2400,
+      "events": 64,
+      "checks": [
+        {"tick": 1, "frame": 1, "screen": 0, "playerID": 1, "enemyID": 6, "defeatedEnemies": "0000000000", "unlockedEnemies": "1000010000", "victories": 0, "inFight": false},
+        {"tick": 2, "frame": 30, "screen": 1, "playerID": 1, "enemyID": 6, "inFight": false},
+        {"tick": 40, "frame": 55, "screen": 2, "playerID": 1, "enemyID": 6, "inFight": false},
+        {"tick": 250, "frame": 180, "screen": 3, "playerID": 1, "enemyID": 6, "defeatedEnemies": "0000000000", "unlockedEnemies": "1000010000", "victories": 0, "inFight": false},
+        {"tick": 355, "frame": 545, "screen": 5, "playerID": 9, "enemyID": 1, "inFight": false},
+        {"tick": 538, "frame": 615, "screen": 6, "playerID": 9, "enemyID": 1, "paused": 0, "fight.roundNum": 1, "fight.roundState": 0, "fight.playerWins": 0, "fight.enemyWins": 0, "fight.clock": 90, "fight.player.health": 1000, "fight.player.currMove": 1, "fight.enemy.health": 1000, "fight.enemy.currMove": 1},
+        {"tick": 2264, "frame": 726, "screen": 6, "playerID": 9, "enemyID": 1, "paused": 0, "fight.roundNum": 1, "fight.roundState": 1, "fight.playerWins": 0, "fight.enemyWins": 1, "fight.clock": 37, "fight.player.health": 0, "fight.player.currMove": 1, "fight.enemy.health": 750, "fight.enemy.currMove": 22},
+        {"tick": 2360, "frame": 615, "screen": 6, "playerID": 9, "enemyID": 1, "paused": 0, "fight.roundNum": 2, "fight.roundState": 0, "fight.playerWins": 0, "fight.enemyWins": 1, "fight.clock": 90, "fight.player.health": 1000, "fight.player.currMove": 1, "fight.enemy.health": 1000, "fight.enemy.currMove": 1},
+        {"tick": 2400, "frame": 655, "screen": 6, "playerID": 9, "enemyID": 1, "paused": 0, "defeatedEnemies": "0000000000", "unlockedEnemies": "1000010000", "victories": 0, "fight.roundNum": 2, "fight.roundState": 0, "fight.playerWins": 0, "fight.enemyWins": 1, "fight.clock": 90, "fight.player.health": 1000, "fight.player.currMove": 1, "fight.enemy.health": 1000, "fight.enemy.currMove": 1, "rngState": 1610399163}
+      ]
+    },
+    "fighter_cyborg": {
+      "sha256": "43fde960515c062cb684c689a48aa8a76f9f1b27ee69e23fbea3d365cd4a811d",
+      "scenarioSha1": "900256aebcc6ffb1fba3a91b389bc726620dd150",
+      "inputSha1": "ec7f8560e8fd31ec6c476305fb24fec3638f3ee8",
+      "seed": 12345,
+      "ticks": 2400,
+      "events": 99,
+      "checks": [
+        {"tick": 1, "frame": 1, "screen": 0, "playerID": 1, "enemyID": 6, "defeatedEnemies": "0000000000", "unlockedEnemies": "1000010000", "victories": 0, "inFight": false},
+        {"tick": 2, "frame": 30, "screen": 1, "playerID": 1, "enemyID": 6, "inFight": false},
+        {"tick": 40, "frame": 55, "screen": 2, "playerID": 1, "enemyID": 6, "inFight": false},
+        {"tick": 250, "frame": 180, "screen": 3, "playerID": 1, "enemyID": 6, "defeatedEnemies": "0000000000", "unlockedEnemies": "1000010000", "victories": 0, "inFight": false},
+        {"tick": 355, "frame": 545, "screen": 5, "playerID": 3, "enemyID": 6, "inFight": false},
+        {"tick": 538, "frame": 615, "screen": 6, "playerID": 3, "enemyID": 6, "paused": 0, "fight.roundNum": 1, "fight.roundState": 0, "fight.playerWins": 0, "fight.enemyWins": 0, "fight.clock": 90, "fight.player.health": 1000, "fight.player.currMove": 1, "fight.enemy.health": 1000, "fight.enemy.currMove": 1},
+        {"tick": 2400, "frame": 726, "screen": 6, "playerID": 3, "enemyID": 6, "paused": 0, "defeatedEnemies": "0000000000", "unlockedEnemies": "1000010000", "victories": 0, "fight.roundNum": 1, "fight.roundState": 0, "fight.playerWins": 0, "fight.enemyWins": 0, "fight.clock": 32, "fight.player.health": 10, "fight.player.currMove": 1, "fight.enemy.health": 660, "fight.enemy.currMove": 1, "rngState": 785356405}
+      ]
+    },
+    "fighter_gizmo": {
+      "sha256": "f793561c5c7e051fcfac9aff7f10a0c204f658967abf99f2e3e01d885f60e80d",
+      "scenarioSha1": "8b4ec6f34e220e09000815f4f2176e501bae233a",
+      "inputSha1": "b63ffeb85078cfa0b2b454f4ba8f9cbcec981a61",
+      "seed": 12345,
+      "ticks": 2400,
+      "events": 64,
+      "checks": [
+        {"tick": 1, "frame": 1, "screen": 0, "playerID": 1, "enemyID": 6, "defeatedEnemies": "0000000000", "unlockedEnemies": "1000010000", "victories": 0, "inFight": false},
+        {"tick": 2, "frame": 30, "screen": 1, "playerID": 1, "enemyID": 6, "inFight": false},
+        {"tick": 40, "frame": 55, "screen": 2, "playerID": 1, "enemyID": 6, "inFight": false},
+        {"tick": 250, "frame": 180, "screen": 3, "playerID": 1, "enemyID": 6, "defeatedEnemies": "0000000000", "unlockedEnemies": "1000010000", "victories": 0, "inFight": false},
+        {"tick": 355, "frame": 545, "screen": 5, "playerID": 7, "enemyID": 1, "inFight": false},
+        {"tick": 538, "frame": 615, "screen": 6, "playerID": 7, "enemyID": 1, "paused": 0, "fight.roundNum": 1, "fight.roundState": 0, "fight.playerWins": 0, "fight.enemyWins": 0, "fight.clock": 90, "fight.player.health": 1000, "fight.player.currMove": 1, "fight.enemy.health": 1000, "fight.enemy.currMove": 1},
+        {"tick": 2400, "frame": 726, "screen": 6, "playerID": 7, "enemyID": 1, "paused": 0, "defeatedEnemies": "0000000000", "unlockedEnemies": "1000010000", "victories": 0, "fight.roundNum": 1, "fight.roundState": 0, "fight.playerWins": 0, "fight.enemyWins": 0, "fight.clock": 32, "fight.player.health": 550, "fight.player.currMove": 1, "fight.enemy.health": 920, "fight.enemy.currMove": 2, "rngState": 118960921}
+      ]
+    },
+    "fighter_jinx": {
+      "sha256": "b034b374d2aba36476023e3a7577a0cea1126eecc55353de83350797d2058120",
+      "scenarioSha1": "830756d7f56df67783822fabcd3523030288e507",
+      "inputSha1": "7119cb1d98b24d341d1ac105edd2714b9c7e0fa0",
+      "seed": 12345,
+      "ticks": 2400,
+      "events": 62,
+      "checks": [
+        {"tick": 1, "frame": 1, "screen": 0, "playerID": 1, "enemyID": 6, "defeatedEnemies": "0000000000", "unlockedEnemies": "1000010000", "victories": 0, "inFight": false},
+        {"tick": 2, "frame": 30, "screen": 1, "playerID": 1, "enemyID": 6, "inFight": false},
+        {"tick": 40, "frame": 55, "screen": 2, "playerID": 1, "enemyID": 6, "inFight": false},
+        {"tick": 250, "frame": 180, "screen": 3, "playerID": 1, "enemyID": 6, "defeatedEnemies": "0000000000", "unlockedEnemies": "1000010000", "victories": 0, "inFight": false},
+        {"tick": 355, "frame": 545, "screen": 5, "playerID": 6, "enemyID": 1, "inFight": false},
+        {"tick": 538, "frame": 615, "screen": 6, "playerID": 6, "enemyID": 1, "paused": 0, "fight.roundNum": 1, "fight.roundState": 0, "fight.playerWins": 0, "fight.enemyWins": 0, "fight.clock": 90, "fight.player.health": 1000, "fight.player.currMove": 1, "fight.enemy.health": 1000, "fight.enemy.currMove": 1},
+        {"tick": 2400, "frame": 726, "screen": 6, "playerID": 6, "enemyID": 1, "paused": 0, "defeatedEnemies": "0000000000", "unlockedEnemies": "1000010000", "victories": 0, "fight.roundNum": 1, "fight.roundState": 0, "fight.playerWins": 0, "fight.enemyWins": 0, "fight.clock": 32, "fight.player.health": 10, "fight.player.currMove": 1, "fight.enemy.health": 870, "fight.enemy.currMove": 1, "rngState": 2393389913}
+      ]
+    },
+    "fighter_mammoth": {
+      "sha256": "6dabfd202745f133ee91fb423683fc06bf7c2e905d58af69810106cb8deee6d7",
+      "scenarioSha1": "a1313b5fd9461148b69b815c6b303bf241873554",
+      "inputSha1": "fc2a6cdc1db2bbd7019c8e69fc3a373f6e3fe7c4",
+      "seed": 12345,
+      "ticks": 2400,
+      "events": 62,
+      "checks": [
+        {"tick": 1, "frame": 1, "screen": 0, "playerID": 1, "enemyID": 6, "defeatedEnemies": "0000000000", "unlockedEnemies": "1000010000", "victories": 0, "inFight": false},
+        {"tick": 2, "frame": 30, "screen": 1, "playerID": 1, "enemyID": 6, "inFight": false},
+        {"tick": 40, "frame": 55, "screen": 2, "playerID": 1, "enemyID": 6, "inFight": false},
+        {"tick": 250, "frame": 180, "screen": 3, "playerID": 1, "enemyID": 6, "defeatedEnemies": "0000000000", "unlockedEnemies": "1000010000", "victories": 0, "inFight": false},
+        {"tick": 355, "frame": 545, "screen": 5, "playerID": 8, "enemyID": 1, "inFight": false},
+        {"tick": 538, "frame": 615, "screen": 6, "playerID": 8, "enemyID": 1, "paused": 0, "fight.roundNum": 1, "fight.roundState": 0, "fight.playerWins": 0, "fight.enemyWins": 0, "fight.clock": 90, "fight.player.health": 1000, "fight.player.currMove": 1, "fight.enemy.health": 1000, "fight.enemy.currMove": 1},
+        {"tick": 2226, "frame": 726, "screen": 6, "playerID": 8, "enemyID": 1, "paused": 0, "fight.roundNum": 1, "fight.roundState": 1, "fight.playerWins": 0, "fight.enemyWins": 1, "fight.clock": 38, "fight.player.health": 0, "fight.player.currMove": 1, "fight.enemy.health": 850, "fight.enemy.currMove": 1},
+        {"tick": 2322, "frame": 615, "screen": 6, "playerID": 8, "enemyID": 1, "paused": 0, "fight.roundNum": 2, "fight.roundState": 0, "fight.playerWins": 0, "fight.enemyWins": 1, "fight.clock": 90, "fight.player.health": 1000, "fight.player.currMove": 1, "fight.enemy.health": 1000, "fight.enemy.currMove": 1},
+        {"tick": 2400, "frame": 693, "screen": 6, "playerID": 8, "enemyID": 1, "paused": 0, "defeatedEnemies": "0000000000", "unlockedEnemies": "1000010000", "victories": 0, "fight.roundNum": 2, "fight.roundState": 0, "fight.playerWins": 0, "fight.enemyWins": 1, "fight.clock": 90, "fight.player.health": 1000, "fight.player.currMove": 1, "fight.enemy.health": 1000, "fight.enemy.currMove": 1, "rngState": 3892510302}
+      ]
+    },
+    "fighter_plasmus": {
+      "sha256": "e6467ba721056a463eac1b697b9b24d0f31956e9e8fedd7090b04f1b1d7f7491",
+      "scenarioSha1": "1db0ac50017a8172c0e48a9fe9503b2f0d2c4e9b",
+      "inputSha1": "485e94014354c088d22ea92b0497ed40a3269aba",
+      "seed": 12345,
+      "ticks": 2400,
+      "events": 72,
+      "checks": [
+        {"tick": 1, "frame": 1, "screen": 0, "playerID": 1, "enemyID": 6, "defeatedEnemies": "0000000000", "unlockedEnemies": "1000010000", "victories": 0, "inFight": false},
+        {"tick": 2, "frame": 30, "screen": 1, "playerID": 1, "enemyID": 6, "inFight": false},
+        {"tick": 40, "frame": 55, "screen": 2, "playerID": 1, "enemyID": 6, "inFight": false},
+        {"tick": 250, "frame": 180, "screen": 3, "playerID": 1, "enemyID": 6, "defeatedEnemies": "0000000000", "unlockedEnemies": "1000010000", "victories": 0, "inFight": false},
+        {"tick": 355, "frame": 545, "screen": 5, "playerID": 10, "enemyID": 1, "inFight": false},
+        {"tick": 538, "frame": 615, "screen": 6, "playerID": 10, "enemyID": 1, "paused": 0, "fight.roundNum": 1, "fight.roundState": 0, "fight.playerWins": 0, "fight.enemyWins": 0, "fight.clock": 90, "fight.player.health": 1000, "fight.player.currMove": 1, "fight.enemy.health": 1000, "fight.enemy.currMove": 1},
+        {"tick": 2400, "frame": 726, "screen": 6, "playerID": 10, "enemyID": 1, "paused": 0, "defeatedEnemies": "0000000000", "unlockedEnemies": "1000010000", "victories": 0, "fight.roundNum": 1, "fight.roundState": 0, "fight.playerWins": 0, "fight.enemyWins": 0, "fight.clock": 32, "fight.player.health": 270, "fight.player.currMove": 1, "fight.enemy.health": 600, "fight.enemy.currMove": 24, "rngState": 2604763779}
+      ]
+    },
+    "fighter_raven": {
+      "sha256": "fdfd32d5fbb1110705ca7ed9c8b73869e05d08a2fce39fea91ecd7536250e797",
+      "scenarioSha1": "1d9eb8575f2c7478f6f2d7f2905005ed9e3c180e",
+      "inputSha1": "21ebb566721b2d3ebd3152185eae22b6779bc300",
+      "seed": 12345,
+      "ticks": 2400,
+      "events": 99,
+      "checks": [
+        {"tick": 1, "frame": 1, "screen": 0, "playerID": 1, "enemyID": 6, "defeatedEnemies": "0000000000", "unlockedEnemies": "1000010000", "victories": 0, "inFight": false},
+        {"tick": 2, "frame": 30, "screen": 1, "playerID": 1, "enemyID": 6, "inFight": false},
+        {"tick": 40, "frame": 55, "screen": 2, "playerID": 1, "enemyID": 6, "inFight": false},
+        {"tick": 250, "frame": 180, "screen": 3, "playerID": 1, "enemyID": 6, "defeatedEnemies": "0000000000", "unlockedEnemies": "1000010000", "victories": 0, "inFight": false},
+        {"tick": 355, "frame": 545, "screen": 5, "playerID": 2, "enemyID": 6, "inFight": false},
+        {"tick": 538, "frame": 615, "screen": 6, "playerID": 2, "enemyID": 6, "paused": 0, "fight.roundNum": 1, "fight.roundState": 0, "fight.playerWins": 0, "fight.enemyWins": 0, "fight.clock": 90, "fight.player.health": 1000, "fight.player.currMove": 1, "fight.enemy.health": 1000, "fight.enemy.currMove": 1},
+        {"tick": 2400, "frame": 726, "screen": 6, "playerID": 2, "enemyID": 6, "paused": 0, "defeatedEnemies": "0000000000", "unlockedEnemies": "1000010000", "victories": 0, "fight.roundNum": 1, "fight.roundState": 0, "fight.playerWins": 0, "fight.enemyWins": 0, "fight.clock": 32, "fight.player.health": 225, "fight.player.currMove": 1, "fight.enemy.health": 490, "fight.enemy.currMove": 5, "rngState": 3160003743}
+      ]
+    },
+    "fighter_robin": {
+      "sha256": "be05e24aa23a941688b4d9257f4167911c46e1934bd2b9e6ff39352f4fda19e5",
+      "scenarioSha1": "720c7f3a715fe9ca7220a8a35c74438605c84c48",
+      "inputSha1": "1d6ddedd40d3a356878d3dd35300337916251106",
+      "seed": 12345,
+      "ticks": 2400,
+      "events": 99,
+      "checks": [
+        {"tick": 1, "frame": 1, "screen": 0, "playerID": 1, "enemyID": 6, "defeatedEnemies": "0000000000", "unlockedEnemies": "1000010000", "victories": 0, "inFight": false},
+        {"tick": 2, "frame": 30, "screen": 1, "playerID": 1, "enemyID": 6, "inFight": false},
+        {"tick": 40, "frame": 55, "screen": 2, "playerID": 1, "enemyID": 6, "inFight": false},
+        {"tick": 250, "frame": 180, "screen": 3, "playerID": 1, "enemyID": 6, "defeatedEnemies": "0000000000", "unlockedEnemies": "1000010000", "victories": 0, "inFight": false},
+        {"tick": 355, "frame": 545, "screen": 5, "playerID": 1, "enemyID": 6, "inFight": false},
+        {"tick": 538, "frame": 615, "screen": 6, "playerID": 1, "enemyID": 6, "paused": 0, "fight.roundNum": 1, "fight.roundState": 0, "fight.playerWins": 0, "fight.enemyWins": 0, "fight.clock": 90, "fight.player.health": 1000, "fight.player.currMove": 1, "fight.enemy.health": 1000, "fight.enemy.currMove": 1},
+        {"tick": 2400, "frame": 726, "screen": 6, "playerID": 1, "enemyID": 6, "paused": 0, "defeatedEnemies": "0000000000", "unlockedEnemies": "1000010000", "victories": 0, "fight.roundNum": 1, "fight.roundState": 0, "fight.playerWins": 0, "fight.enemyWins": 0, "fight.clock": 32, "fight.player.health": 16, "fight.player.currMove": 1, "fight.enemy.health": 520, "fight.enemy.currMove": 1, "rngState": 785356405}
+      ]
+    },
+    "fighter_starfire": {
+      "sha256": "2230f9c87480db236c077d6c3a576896c682a04754cac322b4672d8974607785",
+      "scenarioSha1": "f3460079f4882d96a6b3f16faa6a39b40b46662e",
+      "inputSha1": "75c4005e339ac1ec2cfaba14985c30e37687a00e",
+      "seed": 12345,
+      "ticks": 2400,
+      "events": 99,
+      "checks": [
+        {"tick": 1, "frame": 1, "screen": 0, "playerID": 1, "enemyID": 6, "defeatedEnemies": "0000000000", "unlockedEnemies": "1000010000", "victories": 0, "inFight": false},
+        {"tick": 2, "frame": 30, "screen": 1, "playerID": 1, "enemyID": 6, "inFight": false},
+        {"tick": 40, "frame": 55, "screen": 2, "playerID": 1, "enemyID": 6, "inFight": false},
+        {"tick": 250, "frame": 180, "screen": 3, "playerID": 1, "enemyID": 6, "defeatedEnemies": "0000000000", "unlockedEnemies": "1000010000", "victories": 0, "inFight": false},
+        {"tick": 355, "frame": 545, "screen": 5, "playerID": 4, "enemyID": 6, "inFight": false},
+        {"tick": 538, "frame": 615, "screen": 6, "playerID": 4, "enemyID": 6, "paused": 0, "fight.roundNum": 1, "fight.roundState": 0, "fight.playerWins": 0, "fight.enemyWins": 0, "fight.clock": 90, "fight.player.health": 1000, "fight.player.currMove": 1, "fight.enemy.health": 1000, "fight.enemy.currMove": 1},
+        {"tick": 2400, "frame": 726, "screen": 6, "playerID": 4, "enemyID": 6, "paused": 0, "defeatedEnemies": "0000000000", "unlockedEnemies": "1000010000", "victories": 0, "fight.roundNum": 1, "fight.roundState": 0, "fight.playerWins": 0, "fight.enemyWins": 0, "fight.clock": 32, "fight.player.health": 45, "fight.player.currMove": 1, "fight.enemy.health": 340, "fight.enemy.currMove": 5, "rngState": 3625267196}
+      ]
+    },
+    "idle_title": {
+      "sha256": "0f7add5fa5a4f727068536d24032e223afa2d9cc648f85c20f34152ba513e087",
+      "scenarioSha1": "1eb53bbc757da3c9b92085c4ff6dc10bf6ab79fe",
+      "inputSha1": "62e43d987f8a7ecc1ad011098001c5a90c576c0d",
+      "seed": 1,
+      "ticks": 400,
+      "events": 0,
+      "checks": [
+        {"tick": 1, "frame": 1, "screen": 0, "playerID": 1, "enemyID": 6, "defeatedEnemies": "0000000000", "unlockedEnemies": "1000010000", "victories": 0, "inFight": false},
+        {"tick": 2, "frame": 30, "screen": 1, "playerID": 1, "enemyID": 6, "inFight": false},
+        {"tick": 400, "frame": 45, "screen": 1, "playerID": 1, "enemyID": 6, "defeatedEnemies": "0000000000", "unlockedEnemies": "1000010000", "victories": 0, "inFight": false, "rngState": 1}
+      ]
+    },
+    "menu_walkthrough": {
+      "sha256": "4ff65009cf33f7a6dcf857368544147096538aef65a51be84c03c69c68aee8cc",
+      "scenarioSha1": "1aa729568fe5eabb833b9948acfa63ba1e7228ac",
+      "inputSha1": "bd3e0d692651327777c631a75c2ac6be3813c746",
+      "seed": 12345,
+      "ticks": 1000,
+      "events": 12,
+      "checks": [
+        {"tick": 1, "frame": 1, "screen": 0, "playerID": 1, "enemyID": 6, "defeatedEnemies": "0000000000", "unlockedEnemies": "1000010000", "victories": 0, "inFight": false},
+        {"tick": 2, "frame": 30, "screen": 1, "playerID": 1, "enemyID": 6, "inFight": false},
+        {"tick": 40, "frame": 55, "screen": 2, "playerID": 1, "enemyID": 6, "inFight": false},
+        {"tick": 250, "frame": 180, "screen": 3, "playerID": 1, "enemyID": 6, "defeatedEnemies": "0000000000", "unlockedEnemies": "1000010000", "victories": 0, "inFight": false},
+        {"tick": 355, "frame": 545, "screen": 5, "playerID": 1, "enemyID": 6, "inFight": false},
+        {"tick": 538, "frame": 615, "screen": 6, "playerID": 1, "enemyID": 6, "paused": 0, "fight.roundNum": 1, "fight.roundState": 0, "fight.playerWins": 0, "fight.enemyWins": 0, "fight.clock": 90, "fight.player.health": 1000, "fight.player.currMove": 1, "fight.enemy.health": 1000, "fight.enemy.currMove": 1},
+        {"tick": 1000, "frame": 726, "screen": 6, "playerID": 1, "enemyID": 6, "paused": 0, "defeatedEnemies": "0000000000", "unlockedEnemies": "1000010000", "victories": 0, "fight.roundNum": 1, "fight.roundState": 0, "fight.playerWins": 0, "fight.enemyWins": 0, "fight.clock": 79, "fight.player.health": 670, "fight.player.currMove": 1, "fight.enemy.health": 1000, "fight.enemy.currMove": 1, "rngState": 4269060483}
+      ]
+    },
+    "menus_misc": {
+      "sha256": "11af423d8b5b992f5241e2e4148400b1d2bfa95f8a563963f72159ee41e6e4c4",
+      "scenarioSha1": "40a09c3cf1c88bfc0320ec64c68021de6ce3a901",
+      "inputSha1": "4bca427b634e6d5307cd74888f30623b33a64de0",
+      "seed": 12345,
+      "ticks": 3000,
+      "events": 57,
+      "checks": [
+        {"tick": 1, "frame": 1, "screen": 0, "playerID": 1, "enemyID": 6, "defeatedEnemies": "0000000000", "unlockedEnemies": "1000010000", "victories": 0, "inFight": false},
+        {"tick": 2, "frame": 30, "screen": 1, "playerID": 1, "enemyID": 6, "inFight": false},
+        {"tick": 40, "frame": 55, "screen": 2, "playerID": 1, "enemyID": 6, "inFight": false},
+        {"tick": 250, "frame": 180, "screen": 3, "playerID": 1, "enemyID": 6, "defeatedEnemies": "0000000000", "unlockedEnemies": "1000010000", "victories": 0, "inFight": false},
+        {"tick": 345, "frame": 365, "screen": 4, "playerID": 2, "enemyID": 6, "inFight": false},
+        {"tick": 458, "frame": 205, "screen": 3, "playerID": 2, "enemyID": 6, "defeatedEnemies": "0000000000", "unlockedEnemies": "1000010000", "victories": 0, "inFight": false},
+        {"tick": 665, "frame": 445, "screen": 4, "playerID": 6, "enemyID": 1, "inFight": false},
+        {"tick": 778, "frame": 265, "screen": 3, "playerID": 6, "enemyID": 1, "defeatedEnemies": "0000000000", "unlockedEnemies": "1000010000", "victories": 0, "inFight": false},
+        {"tick": 885, "frame": 545, "screen": 5, "playerID": 6, "enemyID": 1, "inFight": false},
+        {"tick": 1068, "frame": 615, "screen": 6, "playerID": 6, "enemyID": 1, "paused": 0, "fight.roundNum": 1, "fight.roundState": 0, "fight.playerWins": 0, "fight.enemyWins": 0, "fight.clock": 90, "fight.player.health": 1000, "fight.player.currMove": 1, "fight.enemy.health": 1000, "fight.enemy.currMove": 1},
+        {"tick": 1200, "frame": 726, "screen": 6, "playerID": 6, "enemyID": 1, "paused": 1, "fight.roundNum": 1, "fight.roundState": 0, "fight.playerWins": 0, "fight.enemyWins": 0, "fight.clock": 90, "fight.player.health": 1000, "fight.player.currMove": 1, "fight.enemy.health": 1000, "fight.enemy.currMove": 22},
+        {"tick": 1283, "frame": 726, "screen": 6, "playerID": 6, "enemyID": 1, "paused": 1, "fight.roundNum": 1, "fight.roundState": 0, "fight.playerWins": 0, "fight.enemyWins": 0, "fight.clock": 90, "fight.player.health": 1000, "fight.player.currMove": 1, "fight.player.x": 150, "fight.player.y": 0, "fight.player.nextMove": 0, "fight.player.nextMoveArg": 0, "fight.player.moveState": null, "fight.enemy.health": 1000, "fight.enemy.currMove": 22, "fight.enemy.x": 45, "fight.enemy.y": 0, "fight.enemy.nextMove": 0, "fight.enemy.nextMoveArg": 0, "fight.enemy.moveState": 1},
+        {"tick": 1284, "frame": 726, "screen": 6, "playerID": 6, "enemyID": 1, "paused": 0, "fight.roundNum": 1, "fight.roundState": 0, "fight.playerWins": 0, "fight.enemyWins": 0, "fight.clock": 90, "fight.player.health": 1000, "fight.player.currMove": 1, "fight.player.x": 150, "fight.player.y": 0, "fight.player.nextMove": 0, "fight.player.nextMoveArg": 0, "fight.player.moveState": null, "fight.enemy.health": 1000, "fight.enemy.currMove": 22, "fight.enemy.x": 45, "fight.enemy.y": 0, "fight.enemy.nextMove": 0, "fight.enemy.nextMoveArg": 0, "fight.enemy.moveState": 1},
+        {"tick": 1288, "frame": 726, "screen": 6, "playerID": 6, "enemyID": 1, "paused": 0, "fight.roundNum": 1, "fight.roundState": 0, "fight.playerWins": 0, "fight.enemyWins": 0, "fight.clock": 90, "fight.player.health": 850, "fight.player.currMove": 1, "fight.player.x": 150, "fight.player.y": 0, "fight.player.nextMove": 9, "fight.player.nextMoveArg": 10, "fight.player.moveState": null, "fight.enemy.health": 1000, "fight.enemy.currMove": 22, "fight.enemy.x": 45, "fight.enemy.y": 0, "fight.enemy.nextMove": 0, "fight.enemy.nextMoveArg": 0, "fight.enemy.moveState": 2},
+        {"tick": 1480, "frame": 726, "screen": 6, "playerID": 6, "enemyID": 1, "paused": 1, "fight.roundNum": 1, "fight.roundState": 0, "fight.playerWins": 0, "fight.enemyWins": 0, "fight.clock": 83, "fight.player.health": 850, "fight.player.currMove": 1, "fight.enemy.health": 950, "fight.enemy.currMove": 1},
+        {"tick": 1564, "frame": 726, "screen": 6, "playerID": 6, "enemyID": 1, "paused": 1, "fight.roundNum": 1, "fight.roundState": 0, "fight.playerWins": 0, "fight.enemyWins": 0, "fight.clock": 83, "fight.player.health": 850, "fight.player.currMove": 1, "fight.player.x": 522, "fight.player.y": 0, "fight.player.nextMove": 0, "fight.player.nextMoveArg": 0, "fight.player.moveState": null, "fight.enemy.health": 950, "fight.enemy.currMove": 1, "fight.enemy.x": 44.999999999999986, "fight.enemy.y": 0, "fight.enemy.nextMove": 0, "fight.enemy.nextMoveArg": 0, "fight.enemy.moveState": null},
+        {"tick": 1565, "frame": 180, "screen": 3, "playerID": 6, "enemyID": 1, "paused": null, "defeatedEnemies": "0000000000", "unlockedEnemies": "1000010000", "victories": 0, "inFight": false},
+        {"tick": 1705, "frame": 545, "screen": 5, "playerID": 6, "enemyID": 1, "inFight": false},
+        {"tick": 1888, "frame": 615, "screen": 6, "playerID": 6, "enemyID": 1, "paused": 0, "fight.roundNum": 1, "fight.roundState": 0, "fight.playerWins": 0, "fight.enemyWins": 0, "fight.clock": 90, "fight.player.health": 1000, "fight.player.currMove": 1, "fight.enemy.health": 1000, "fight.enemy.currMove": 1},
+        {"tick": 2100, "frame": 726, "screen": 6, "playerID": 6, "enemyID": 1, "paused": 0, "fight.roundNum": 1, "fight.roundState": 0, "fight.playerWins": 0, "fight.enemyWins": 0, "fight.clock": 87, "fight.player.health": 1000, "fight.player.currMove": 1, "fight.player.x": 142.25, "fight.player.y": 0, "fight.player.nextMove": 0, "fight.player.nextMoveArg": 0, "fight.player.moveState": null, "fight.enemy.health": 1000, "fight.enemy.currMove": 5, "fight.enemy.x": -87.38157894736841, "fight.enemy.y": -121, "fight.enemy.nextMove": 0, "fight.enemy.nextMoveArg": 0, "fight.enemy.moveState": 3},
+        {"tick": 2101, "frame": 180, "screen": 3, "playerID": 6, "enemyID": 1, "paused": null, "defeatedEnemies": "0000000000", "unlockedEnemies": "1000010000", "victories": 0, "inFight": false},
+        {"tick": 2245, "frame": 445, "screen": 4, "playerID": 6, "enemyID": 1, "inFight": false},
+        {"tick": 2355, "frame": 545, "screen": 5, "playerID": 6, "enemyID": 1, "inFight": false},
+        {"tick": 2538, "frame": 615, "screen": 6, "playerID": 6, "enemyID": 1, "paused": 0, "fight.roundNum": 1, "fight.roundState": 0, "fight.playerWins": 0, "fight.enemyWins": 0, "fight.clock": 90, "fight.player.health": 1000, "fight.player.currMove": 1, "fight.enemy.health": 1000, "fight.enemy.currMove": 1},
+        {"tick": 3000, "frame": 726, "screen": 6, "playerID": 6, "enemyID": 1, "paused": 0, "defeatedEnemies": "0000000000", "unlockedEnemies": "1000010000", "victories": 0, "fight.roundNum": 1, "fight.roundState": 0, "fight.playerWins": 0, "fight.enemyWins": 0, "fight.clock": 79, "fight.player.health": 920, "fight.player.currMove": 1, "fight.enemy.health": 1000, "fight.enemy.currMove": 1, "rngState": 2522177697}
+      ]
+    },
+    "smoke_port_only": {
+      "sha256": "5cf5d47bd0c49e946d68dce54d8091dceeb63157542589c3e895f449138693f8",
+      "scenarioSha1": "ba80f0c6767e302d3bb9cd6e0c4358dd0252cc31",
+      "inputSha1": "ff83e01ec9917c3611205277ece8cdf102c0fca4",
+      "seed": 12345,
+      "ticks": 900,
+      "events": 24,
+      "checks": [
+        {"tick": 1, "frame": 1, "screen": 0, "playerID": 1, "enemyID": 6, "defeatedEnemies": "0000000000", "unlockedEnemies": "1000010000", "victories": 0, "inFight": false},
+        {"tick": 2, "frame": 30, "screen": 1, "playerID": 1, "enemyID": 6, "inFight": false},
+        {"tick": 89, "frame": 55, "screen": 2, "playerID": 1, "enemyID": 6, "inFight": false},
+        {"tick": 259, "frame": 180, "screen": 3, "playerID": 1, "enemyID": 6, "defeatedEnemies": "0000000000", "unlockedEnemies": "1000010000", "victories": 0, "inFight": false},
+        {"tick": 334, "frame": 545, "screen": 5, "playerID": 1, "enemyID": 6, "inFight": false},
+        {"tick": 517, "frame": 615, "screen": 6, "playerID": 1, "enemyID": 6, "paused": 0, "fight.roundNum": 1, "fight.roundState": 0, "fight.playerWins": 0, "fight.enemyWins": 0, "fight.clock": 90, "fight.player.health": 1000, "fight.player.currMove": 1, "fight.enemy.health": 1000, "fight.enemy.currMove": 1},
+        {"tick": 900, "frame": 726, "screen": 6, "playerID": 1, "enemyID": 6, "paused": 0, "defeatedEnemies": "0000000000", "unlockedEnemies": "1000010000", "victories": 0, "fight.roundNum": 1, "fight.roundState": 0, "fight.playerWins": 0, "fight.enemyWins": 0, "fight.clock": 81, "fight.player.health": 325, "fight.player.currMove": 9, "fight.enemy.health": 1000, "fight.enemy.currMove": 22, "rngState": 659863377}
+      ]
+    },
+    "summons_raven": {
+      "sha256": "267e0edea8e0dc2c1911c78a04bc58d0f770a9f481a84d6a005dbe494e73e52f",
+      "scenarioSha1": "d9d3aab9f97948359842ea5ab2b2aba0e254dc6d",
+      "inputSha1": "341180a63b6780e84841c85e2c9c6441443a5262",
+      "seed": 12345,
+      "ticks": 2094,
+      "events": 115,
+      "checks": [
+        {"tick": 1, "frame": 1, "screen": 0, "playerID": 1, "enemyID": 6, "defeatedEnemies": "0000000000", "unlockedEnemies": "1000010000", "victories": 0, "inFight": false},
+        {"tick": 2, "frame": 30, "screen": 1, "playerID": 1, "enemyID": 6, "inFight": false},
+        {"tick": 40, "frame": 55, "screen": 2, "playerID": 1, "enemyID": 6, "inFight": false},
+        {"tick": 250, "frame": 180, "screen": 3, "playerID": 1, "enemyID": 6, "defeatedEnemies": "0000000000", "unlockedEnemies": "1000010000", "victories": 0, "inFight": false},
+        {"tick": 355, "frame": 545, "screen": 5, "playerID": 2, "enemyID": 6, "inFight": false},
+        {"tick": 538, "frame": 615, "screen": 6, "playerID": 2, "enemyID": 6, "paused": 0, "fight.roundNum": 1, "fight.roundState": 0, "fight.playerWins": 0, "fight.enemyWins": 0, "fight.clock": 90, "fight.player.health": 1000, "fight.player.currMove": 1, "fight.enemy.health": 1000, "fight.enemy.currMove": 1},
+        {"tick": 1412, "frame": 726, "screen": 6, "playerID": 2, "enemyID": 6, "paused": 0, "fight.roundNum": 1, "fight.roundState": 1, "fight.playerWins": 1, "fight.enemyWins": 0, "fight.clock": 65, "fight.player.health": 500, "fight.player.currMove": 12, "fight.enemy.health": 0, "fight.enemy.currMove": 2},
+        {"tick": 1508, "frame": 615, "screen": 6, "playerID": 2, "enemyID": 6, "paused": 0, "fight.roundNum": 2, "fight.roundState": 0, "fight.playerWins": 1, "fight.enemyWins": 0, "fight.clock": 90, "fight.player.health": 1000, "fight.player.currMove": 1, "fight.enemy.health": 1000, "fight.enemy.currMove": 1},
+        {"tick": 2094, "frame": 726, "screen": 6, "playerID": 2, "enemyID": 6, "paused": 0, "defeatedEnemies": "0000000000", "unlockedEnemies": "1000010000", "victories": 0, "fight.roundNum": 2, "fight.roundState": 0, "fight.playerWins": 1, "fight.enemyWins": 0, "fight.clock": 75, "fight.player.health": 675, "fight.player.currMove": 1, "fight.enemy.health": 1000, "fight.enemy.currMove": 1, "rngState": 2517624501}
+      ]
+    },
+    "summons_robin": {
+      "sha256": "27d323f7cecaa443ae6eb2afe7ae439e74c38bb8a4429bc7849c6b472ea744d5",
+      "scenarioSha1": "f1a29140a29ab5dad7e6b235044403841f2649e8",
+      "inputSha1": "5abf2c17ee755877faaeb8f2243118377b037f79",
+      "seed": 12345,
+      "ticks": 2152,
+      "events": 125,
+      "checks": [
+        {"tick": 1, "frame": 1, "screen": 0, "playerID": 1, "enemyID": 6, "defeatedEnemies": "0000000000", "unlockedEnemies": "1000010000", "victories": 0, "inFight": false},
+        {"tick": 2, "frame": 30, "screen": 1, "playerID": 1, "enemyID": 6, "inFight": false},
+        {"tick": 40, "frame": 55, "screen": 2, "playerID": 1, "enemyID": 6, "inFight": false},
+        {"tick": 250, "frame": 180, "screen": 3, "playerID": 1, "enemyID": 6, "defeatedEnemies": "0000000000", "unlockedEnemies": "1000010000", "victories": 0, "inFight": false},
+        {"tick": 355, "frame": 545, "screen": 5, "playerID": 1, "enemyID": 6, "inFight": false},
+        {"tick": 538, "frame": 615, "screen": 6, "playerID": 1, "enemyID": 6, "paused": 0, "fight.roundNum": 1, "fight.roundState": 0, "fight.playerWins": 0, "fight.enemyWins": 0, "fight.clock": 90, "fight.player.health": 1000, "fight.player.currMove": 1, "fight.enemy.health": 1000, "fight.enemy.currMove": 1},
+        {"tick": 775, "frame": 726, "screen": 6, "playerID": 1, "enemyID": 6, "paused": 0, "fight.roundNum": 1, "fight.roundState": 0, "fight.playerWins": 0, "fight.enemyWins": 0, "fight.clock": 86, "fight.player.health": 800, "fight.player.currMove": 12, "fight.player.x": -252, "fight.player.y": 0, "fight.player.nextMove": 0, "fight.player.nextMoveArg": 0, "fight.player.moveState": 2, "fight.enemy.health": 750, "fight.enemy.currMove": 5, "fight.enemy.x": -270, "fight.enemy.y": -240, "fight.enemy.nextMove": 9, "fight.enemy.nextMoveArg": 4, "fight.enemy.moveState": 4},
+        {"tick": 785, "frame": 726, "screen": 6, "playerID": 1, "enemyID": 6, "paused": 0, "fight.roundNum": 1, "fight.roundState": 0, "fight.playerWins": 0, "fight.enemyWins": 0, "fight.clock": 86, "fight.player.health": 800, "fight.player.currMove": 12, "fight.player.x": -252, "fight.player.y": 0, "fight.player.nextMove": 0, "fight.player.nextMoveArg": 0, "fight.player.moveState": 3, "fight.enemy.health": 750, "fight.enemy.currMove": 9, "fight.enemy.x": -276, "fight.enemy.y": -257, "fight.enemy.nextMove": 0, "fight.enemy.nextMoveArg": 0, "fight.enemy.moveState": 2},
+        {"tick": 1242, "frame": 726, "screen": 6, "playerID": 1, "enemyID": 6, "paused": 0, "fight.roundNum": 1, "fight.roundState": 2, "fight.playerWins": 0, "fight.enemyWins": 1, "fight.clock": 71, "fight.player.health": 0, "fight.player.currMove": 1, "fight.enemy.health": 750, "fight.enemy.currMove": 1},
+        {"tick": 1338, "frame": 615, "screen": 6, "playerID": 1, "enemyID": 6, "paused": 0, "fight.roundNum": 2, "fight.roundState": 0, "fight.playerWins": 0, "fight.enemyWins": 1, "fight.clock": 90, "fight.player.health": 1000, "fight.player.currMove": 1, "fight.enemy.health": 1000, "fight.enemy.currMove": 1},
+        {"tick": 2152, "frame": 726, "screen": 6, "playerID": 1, "enemyID": 6, "paused": 0, "defeatedEnemies": "0000000000", "unlockedEnemies": "1000010000", "victories": 0, "fight.roundNum": 2, "fight.roundState": 0, "fight.playerWins": 0, "fight.enemyWins": 1, "fight.clock": 67, "fight.player.health": 550, "fight.player.currMove": 1, "fight.enemy.health": 1000, "fight.enemy.currMove": 1, "rngState": 679226811}
+      ]
+    },
+    "timeup_ahead": {
+      "sha256": "167faa1d79bc456e655bec61f655a3f1e98297d8a70cb7529054cc17e442f8df",
+      "scenarioSha1": "be88ac89291fd5fce4172e0f0923641f2b55d8c8",
+      "inputSha1": "8076057c25bbda90a8794b2f5fde68649db09f40",
+      "seed": 12345,
+      "ticks": 3700,
+      "events": 220,
+      "checks": [
+        {"tick": 1, "frame": 1, "screen": 0, "playerID": 1, "enemyID": 6, "defeatedEnemies": "0000000000", "unlockedEnemies": "1000010000", "victories": 0, "inFight": false},
+        {"tick": 2, "frame": 30, "screen": 1, "playerID": 1, "enemyID": 6, "inFight": false},
+        {"tick": 40, "frame": 55, "screen": 2, "playerID": 1, "enemyID": 6, "inFight": false},
+        {"tick": 250, "frame": 180, "screen": 3, "playerID": 1, "enemyID": 6, "defeatedEnemies": "0000000000", "unlockedEnemies": "1000010000", "victories": 0, "inFight": false},
+        {"tick": 355, "frame": 545, "screen": 5, "playerID": 1, "enemyID": 6, "inFight": false},
+        {"tick": 538, "frame": 615, "screen": 6, "playerID": 1, "enemyID": 6, "paused": 0, "fight.roundNum": 1, "fight.roundState": 0, "fight.playerWins": 0, "fight.enemyWins": 0, "fight.clock": 90, "fight.player.health": 1000, "fight.player.currMove": 1, "fight.enemy.health": 1000, "fight.enemy.currMove": 1},
+        {"tick": 3347, "frame": 726, "screen": 6, "playerID": 1, "enemyID": 6, "paused": 0, "fight.roundNum": 1, "fight.roundState": 3, "fight.playerWins": 1, "fight.enemyWins": 0, "fight.clock": 0, "fight.player.health": 436, "fight.player.currMove": 4, "fight.enemy.health": 222, "fight.enemy.currMove": 1},
+        {"tick": 3483, "frame": 615, "screen": 6, "playerID": 1, "enemyID": 6, "paused": 0, "fight.roundNum": 2, "fight.roundState": 0, "fight.playerWins": 1, "fight.enemyWins": 0, "fight.clock": 90, "fight.player.health": 1000, "fight.player.currMove": 1, "fight.enemy.health": 1000, "fight.enemy.currMove": 1},
+        {"tick": 3700, "frame": 726, "screen": 6, "playerID": 1, "enemyID": 6, "paused": 0, "defeatedEnemies": "0000000000", "unlockedEnemies": "1000010000", "victories": 0, "fight.roundNum": 2, "fight.roundState": 0, "fight.playerWins": 1, "fight.enemyWins": 0, "fight.clock": 87, "fight.player.health": 1000, "fight.player.currMove": 4, "fight.enemy.health": 1000, "fight.enemy.currMove": 5, "rngState": 1910969070}
+      ]
+    },
+    "timeup_behind": {
+      "sha256": "ab90533eb85d3e0ec54f3e217212f9cb16e7f848d09c43e6f6d2d1cf195f0e93",
+      "scenarioSha1": "56fedb73b8b377b69c6ede219b9e6d225ad905f1",
+      "inputSha1": "5df65acfe792f63e5c5bfe67e97abd1f62fc7e5a",
+      "seed": 12345,
+      "ticks": 3700,
+      "events": 18,
+      "checks": [
+        {"tick": 1, "frame": 1, "screen": 0, "playerID": 1, "enemyID": 6, "defeatedEnemies": "0000000000", "unlockedEnemies": "1000010000", "victories": 0, "inFight": false},
+        {"tick": 2, "frame": 30, "screen": 1, "playerID": 1, "enemyID": 6, "inFight": false},
+        {"tick": 40, "frame": 55, "screen": 2, "playerID": 1, "enemyID": 6, "inFight": false},
+        {"tick": 250, "frame": 180, "screen": 3, "playerID": 1, "enemyID": 6, "defeatedEnemies": "0000000000", "unlockedEnemies": "1000010000", "victories": 0, "inFight": false},
+        {"tick": 355, "frame": 545, "screen": 5, "playerID": 1, "enemyID": 6, "inFight": false},
+        {"tick": 538, "frame": 615, "screen": 6, "playerID": 1, "enemyID": 6, "paused": 0, "fight.roundNum": 1, "fight.roundState": 0, "fight.playerWins": 0, "fight.enemyWins": 0, "fight.clock": 90, "fight.player.health": 1000, "fight.player.currMove": 1, "fight.enemy.health": 1000, "fight.enemy.currMove": 1},
+        {"tick": 3347, "frame": 726, "screen": 6, "playerID": 1, "enemyID": 6, "paused": 0, "fight.roundNum": 1, "fight.roundState": 4, "fight.playerWins": 0, "fight.enemyWins": 1, "fight.clock": 0, "fight.player.health": 624, "fight.player.currMove": 4, "fight.enemy.health": 1000, "fight.enemy.currMove": 1},
+        {"tick": 3483, "frame": 615, "screen": 6, "playerID": 1, "enemyID": 6, "paused": 0, "fight.roundNum": 2, "fight.roundState": 0, "fight.playerWins": 0, "fight.enemyWins": 1, "fight.clock": 90, "fight.player.health": 1000, "fight.player.currMove": 1, "fight.enemy.health": 1000, "fight.enemy.currMove": 1},
+        {"tick": 3700, "frame": 726, "screen": 6, "playerID": 1, "enemyID": 6, "paused": 0, "defeatedEnemies": "0000000000", "unlockedEnemies": "1000010000", "victories": 0, "fight.roundNum": 2, "fight.roundState": 0, "fight.playerWins": 0, "fight.enemyWins": 1, "fight.clock": 87, "fight.player.health": 1000, "fight.player.currMove": 4, "fight.enemy.health": 1000, "fight.enemy.currMove": 5, "rngState": 1323107281}
+      ]
+    },
+    "unlock_chain_1": {
+      "sha256": "e8ee1bffd4b5e267c7909739c3286f9940ca454f50ee69202a0f2ecea8507fea",
+      "scenarioSha1": "73ad61380abe4ab6b1f26228bf833eecd9a9d4c1",
+      "inputSha1": "fb82b861e00ac4db774f6a66d6a31f52d2ce6b84",
+      "seed": 12345,
+      "ticks": 4935,
+      "events": 1022,
+      "checks": [
+        {"tick": 1, "frame": 1, "screen": 0, "playerID": 1, "enemyID": 6, "defeatedEnemies": "0000000000", "unlockedEnemies": "1000010000", "victories": 0, "inFight": false},
+        {"tick": 2, "frame": 30, "screen": 1, "playerID": 1, "enemyID": 6, "inFight": false},
+        {"tick": 40, "frame": 55, "screen": 2, "playerID": 1, "enemyID": 6, "inFight": false},
+        {"tick": 250, "frame": 180, "screen": 3, "playerID": 1, "enemyID": 6, "defeatedEnemies": "0000000000", "unlockedEnemies": "1000010000", "victories": 0, "inFight": false},
+        {"tick": 355, "frame": 545, "screen": 5, "playerID": 1, "enemyID": 6, "inFight": false},
+        {"tick": 538, "frame": 615, "screen": 6, "playerID": 1, "enemyID": 6, "paused": 0, "fight.roundNum": 1, "fight.roundState": 0, "fight.playerWins": 0, "fight.enemyWins": 0, "fight.clock": 90, "fight.player.health": 1000, "fight.player.currMove": 1, "fight.enemy.health": 1000, "fight.enemy.currMove": 1},
+        {"tick": 1448, "frame": 726, "screen": 6, "playerID": 1, "enemyID": 6, "paused": 0, "fight.roundNum": 1, "fight.roundState": 1, "fight.playerWins": 1, "fight.enemyWins": 0, "fight.clock": 64, "fight.player.health": 140, "fight.player.currMove": 6, "fight.enemy.health": 0, "fight.enemy.currMove": 1},
+        {"tick": 1544, "frame": 615, "screen": 6, "playerID": 1, "enemyID": 6, "paused": 0, "fight.roundNum": 2, "fight.roundState": 0, "fight.playerWins": 1, "fight.enemyWins": 0, "fight.clock": 90, "fight.player.health": 1000, "fight.player.currMove": 1, "fight.enemy.health": 1000, "fight.enemy.currMove": 1},
+        {"tick": 2088, "frame": 726, "screen": 6, "playerID": 1, "enemyID": 6, "paused": 0, "fight.roundNum": 2, "fight.roundState": 1, "fight.playerWins": 2, "fight.enemyWins": 0, "fight.clock": 76, "fight.player.health": 850, "fight.player.currMove": 6, "fight.enemy.health": 0, "fight.enemy.currMove": 1},
+        {"tick": 2288, "frame": 954, "screen": 6, "playerID": 1, "enemyID": 7, "paused": 0, "defeatedEnemies": "0000010000", "unlockedEnemies": "1000011000", "victories": 0, "fight.roundNum": 2, "fight.roundState": 1, "fight.playerWins": 2, "fight.enemyWins": 0, "fight.clock": 76, "fight.player.health": 850, "fight.player.currMove": 1, "fight.enemy.health": 0, "fight.enemy.currMove": 10},
+        {"tick": 2289, "frame": 180, "screen": 3, "playerID": 1, "enemyID": 7, "paused": null, "defeatedEnemies": "0000010000", "unlockedEnemies": "1000011000", "victories": 0, "inFight": false},
+        {"tick": 2393, "frame": 204, "screen": 3, "playerID": 1, "enemyID": 7, "defeatedEnemies": "0000010000", "unlockedEnemies": "1000011000", "victories": 0, "inFight": false},
+        {"tick": 2396, "frame": 545, "screen": 5, "playerID": 1, "enemyID": 7, "inFight": false},
+        {"tick": 2579, "frame": 615, "screen": 6, "playerID": 1, "enemyID": 7, "paused": 0, "fight.roundNum": 1, "fight.roundState": 0, "fight.playerWins": 0, "fight.enemyWins": 0, "fight.clock": 90, "fight.player.health": 1000, "fight.player.currMove": 1, "fight.enemy.health": 1000, "fight.enemy.currMove": 1},
+        {"tick": 3320, "frame": 726, "screen": 6, "playerID": 1, "enemyID": 7, "paused": 0, "fight.roundNum": 1, "fight.roundState": 1, "fight.playerWins": 1, "fight.enemyWins": 0, "fight.clock": 69, "fight.player.health": 1000, "fight.player.currMove": 6, "fight.enemy.health": 0, "fight.enemy.currMove": 27},
+        {"tick": 3416, "frame": 615, "screen": 6, "playerID": 1, "enemyID": 7, "paused": 0, "fight.roundNum": 2, "fight.roundState": 0, "fight.playerWins": 1, "fight.enemyWins": 0, "fight.clock": 90, "fight.player.health": 1000, "fight.player.currMove": 1, "fight.enemy.health": 1000, "fight.enemy.currMove": 1},
+        {"tick": 4533, "frame": 726, "screen": 6, "playerID": 1, "enemyID": 7, "paused": 0, "fight.roundNum": 2, "fight.roundState": 1, "fight.playerWins": 2, "fight.enemyWins": 0, "fight.clock": 57, "fight.player.health": 250, "fight.player.currMove": 6, "fight.enemy.health": 0, "fight.enemy.currMove": 9},
+        {"tick": 4733, "frame": 954, "screen": 6, "playerID": 1, "enemyID": 8, "paused": 0, "defeatedEnemies": "0000011000", "unlockedEnemies": "1000011100", "victories": 0, "fight.roundNum": 2, "fight.roundState": 1, "fight.playerWins": 2, "fight.enemyWins": 0, "fight.clock": 57, "fight.player.health": 250, "fight.player.currMove": 1, "fight.enemy.health": 0, "fight.enemy.currMove": 10},
+        {"tick": 4734, "frame": 180, "screen": 3, "playerID": 1, "enemyID": 8, "paused": null, "defeatedEnemies": "0000011000", "unlockedEnemies": "1000011100", "victories": 0, "inFight": false},
+        {"tick": 4935, "frame": 204, "screen": 3, "playerID": 1, "enemyID": 8, "defeatedEnemies": "0000011000", "unlockedEnemies": "1000011100", "victories": 0, "inFight": false, "rngState": 3921178374}
+      ]
+    },
+    "unlock_chain_2": {
+      "sha256": "622eda2316f45d6729a443f2130b3164dfd210a9e378fcc5e1a7e7360a46c3dd",
+      "scenarioSha1": "e1d68150b3355dd8cd852df74f387ae968e904bc",
+      "inputSha1": "741591e5fb6fb8a62539d9dffea264c8aaa2f47c",
+      "seed": 12345,
+      "ticks": 5436,
+      "events": 917,
+      "checks": [
+        {"tick": 1, "frame": 1, "screen": 0, "playerID": 1, "enemyID": 6, "defeatedEnemies": "0000000000", "unlockedEnemies": "1000010000", "victories": 0, "inFight": false},
+        {"tick": 2, "frame": 30, "screen": 1, "playerID": 1, "enemyID": 6, "inFight": false},
+        {"tick": 40, "frame": 55, "screen": 2, "playerID": 1, "enemyID": 6, "inFight": false},
+        {"tick": 250, "frame": 180, "screen": 3, "playerID": 1, "enemyID": 6, "defeatedEnemies": "0000000000", "unlockedEnemies": "1000010000", "victories": 0, "inFight": false},
+        {"tick": 354, "frame": 204, "screen": 3, "playerID": 1, "enemyID": 6, "defeatedEnemies": "0000000000", "unlockedEnemies": "1111111111", "victories": 0, "inFight": false},
+        {"tick": 435, "frame": 545, "screen": 5, "playerID": 1, "enemyID": 8, "inFight": false},
+        {"tick": 618, "frame": 615, "screen": 6, "playerID": 1, "enemyID": 8, "paused": 0, "fight.roundNum": 1, "fight.roundState": 0, "fight.playerWins": 0, "fight.enemyWins": 0, "fight.clock": 90, "fight.player.health": 1000, "fight.player.currMove": 1, "fight.enemy.health": 1000, "fight.enemy.currMove": 1},
+        {"tick": 812, "frame": 726, "screen": 6, "playerID": 1, "enemyID": 8, "paused": 0, "fight.roundNum": 1, "fight.roundState": 0, "fight.playerWins": 0, "fight.enemyWins": 0, "fight.clock": 88, "fight.player.health": 1000, "fight.player.currMove": 1, "fight.player.x": 145.75, "fight.player.y": 0, "fight.player.nextMove": 0, "fight.player.nextMoveArg": 0, "fight.player.moveState": null, "fight.enemy.health": 770, "fight.enemy.currMove": 23, "fight.enemy.x": 253.25, "fight.enemy.y": 0, "fight.enemy.nextMove": 0, "fight.enemy.nextMoveArg": 0, "fight.enemy.moveState": 2},
+        {"tick": 813, "frame": 726, "screen": 6, "playerID": 1, "enemyID": 8, "paused": 0, "fight.roundNum": 1, "fight.roundState": 0, "fight.playerWins": 0, "fight.enemyWins": 0, "fight.clock": 88, "fight.player.health": 875, "fight.player.currMove": 2, "fight.player.x": 157.25, "fight.player.y": 0, "fight.player.nextMove": 9, "fight.player.nextMoveArg": 10, "fight.player.moveState": null, "fight.enemy.health": 770, "fight.enemy.currMove": 23, "fight.enemy.x": 221.75, "fight.enemy.y": 0, "fight.enemy.nextMove": 0, "fight.enemy.nextMoveArg": 0, "fight.enemy.moveState": 2},
+        {"tick": 814, "frame": 726, "screen": 6, "playerID": 1, "enemyID": 8, "paused": 0, "fight.roundNum": 1, "fight.roundState": 0, "fight.playerWins": 0, "fight.enemyWins": 0, "fight.clock": 88, "fight.player.health": 875, "fight.player.currMove": 9, "fight.player.x": 150, "fight.player.y": 0, "fight.player.nextMove": 0, "fight.player.nextMoveArg": 0, "fight.player.moveState": 1, "fight.enemy.health": 770, "fight.enemy.currMove": 23, "fight.enemy.x": 194, "fight.enemy.y": 0, "fight.enemy.nextMove": 0, "fight.enemy.nextMoveArg": 0, "fight.enemy.moveState": 3},
+        {"tick": 1444, "frame": 726, "screen": 6, "playerID": 1, "enemyID": 8, "paused": 0, "fight.roundNum": 1, "fight.roundState": 1, "fight.playerWins": 1, "fight.enemyWins": 0, "fight.clock": 67, "fight.player.health": 625, "fight.player.currMove": 6, "fight.enemy.health": 0, "fight.enemy.currMove": 9},
+        {"tick": 1540, "frame": 615, "screen": 6, "playerID": 1, "enemyID": 8, "paused": 0, "fight.roundNum": 2, "fight.roundState": 0, "fight.playerWins": 1, "fight.enemyWins": 0, "fight.clock": 90, "fight.player.health": 1000, "fight.player.currMove": 1, "fight.enemy.health": 1000, "fight.enemy.currMove": 1},
+        {"tick": 2233, "frame": 726, "screen": 6, "playerID": 1, "enemyID": 8, "paused": 0, "fight.roundNum": 2, "fight.roundState": 1, "fight.playerWins": 2, "fight.enemyWins": 0, "fight.clock": 71, "fight.player.health": 450, "fight.player.currMove": 7, "fight.enemy.health": 0, "fight.enemy.currMove": 4},
+        {"tick": 2433, "frame": 954, "screen": 6, "playerID": 1, "enemyID": 9, "paused": 0, "defeatedEnemies": "0000000100", "unlockedEnemies": "1111111111", "victories": 0, "fight.roundNum": 2, "fight.roundState": 1, "fight.playerWins": 2, "fight.enemyWins": 0, "fight.clock": 71, "fight.player.health": 450, "fight.player.currMove": 1, "fight.enemy.health": 0, "fight.enemy.currMove": 10},
+        {"tick": 2434, "frame": 180, "screen": 3, "playerID": 1, "enemyID": 9, "paused": null, "defeatedEnemies": "0000000100", "unlockedEnemies": "1111111111", "victories": 0, "inFight": false},
+        {"tick": 2538, "frame": 204, "screen": 3, "playerID": 1, "enemyID": 9, "defeatedEnemies": "0000000100", "unlockedEnemies": "1111111111", "victories": 0, "inFight": false},
+        {"tick": 2541, "frame": 545, "screen": 5, "playerID": 1, "enemyID": 9, "inFight": false},
+        {"tick": 2724, "frame": 615, "screen": 6, "playerID": 1, "enemyID": 9, "paused": 0, "fight.roundNum": 1, "fight.roundState": 0, "fight.playerWins": 0, "fight.enemyWins": 0, "fight.clock": 90, "fight.player.health": 1000, "fight.player.currMove": 1, "fight.enemy.health": 1500, "fight.enemy.currMove": 1},
+        {"tick": 2798, "frame": 689, "screen": 6, "playerID": 1, "enemyID": 9, "paused": 0, "fight.roundNum": 1, "fight.roundState": 0, "fight.playerWins": 0, "fight.enemyWins": 0, "fight.clock": 90, "fight.player.health": 1000, "fight.player.currMove": 1, "fight.player.x": -150, "fight.player.y": 0, "fight.player.nextMove": 0, "fight.player.nextMoveArg": 0, "fight.player.moveState": null, "fight.enemy.health": 1500, "fight.enemy.currMove": 1, "fight.enemy.x": 150, "fight.enemy.y": 0, "fight.enemy.nextMove": 0, "fight.enemy.nextMoveArg": 0, "fight.enemy.moveState": null},
+        {"tick": 3654, "frame": 726, "screen": 6, "playerID": 1, "enemyID": 9, "paused": 0, "fight.roundNum": 1, "fight.roundState": 1, "fight.playerWins": 1, "fight.enemyWins": 0, "fight.clock": 63, "fight.player.health": 900, "fight.player.currMove": 6, "fight.enemy.health": 0, "fight.enemy.currMove": 1},
+        {"tick": 3750, "frame": 615, "screen": 6, "playerID": 1, "enemyID": 9, "paused": 0, "fight.roundNum": 2, "fight.roundState": 0, "fight.playerWins": 1, "fight.enemyWins": 0, "fight.clock": 90, "fight.player.health": 1000, "fight.player.currMove": 1, "fight.enemy.health": 1500, "fight.enemy.currMove": 1},
+        {"tick": 5084, "frame": 726, "screen": 6, "playerID": 1, "enemyID": 9, "paused": 0, "fight.roundNum": 2, "fight.roundState": 1, "fight.playerWins": 2, "fight.enemyWins": 0, "fight.clock": 50, "fight.player.health": 50, "fight.player.currMove": 6, "fight.enemy.health": 0, "fight.enemy.currMove": 4},
+        {"tick": 5284, "frame": 954, "screen": 6, "playerID": 1, "enemyID": 10, "paused": 0, "defeatedEnemies": "0000000110", "unlockedEnemies": "1111111111", "victories": 0, "fight.roundNum": 2, "fight.roundState": 1, "fight.playerWins": 2, "fight.enemyWins": 0, "fight.clock": 50, "fight.player.health": 50, "fight.player.currMove": 1, "fight.enemy.health": 0, "fight.enemy.currMove": 10},
+        {"tick": 5285, "frame": 180, "screen": 3, "playerID": 1, "enemyID": 10, "paused": null, "defeatedEnemies": "0000000110", "unlockedEnemies": "1111111111", "victories": 0, "inFight": false},
+        {"tick": 5436, "frame": 204, "screen": 3, "playerID": 1, "enemyID": 10, "defeatedEnemies": "0000000110", "unlockedEnemies": "1111111111", "victories": 0, "inFight": false, "rngState": 1891581054}
+      ]
+    },
+    "unlock_chain_3": {
+      "sha256": "1a70af0778bdb5fd5fe36820d60bf27d7c561bf4b18138ba2c0036bd1e8089e7",
+      "scenarioSha1": "5f8f4e6c3083c7d92ae97b332653884d50bfbf78",
+      "inputSha1": "1afc0a8f41085f686704c4beb7f452d864b1c42a",
+      "seed": 12345,
+      "ticks": 5100,
+      "events": 1063,
+      "checks": [
+        {"tick": 1, "frame": 1, "screen": 0, "playerID": 1, "enemyID": 6, "defeatedEnemies": "0000000000", "unlockedEnemies": "1000010000", "victories": 0, "inFight": false},
+        {"tick": 2, "frame": 30, "screen": 1, "playerID": 1, "enemyID": 6, "inFight": false},
+        {"tick": 40, "frame": 55, "screen": 2, "playerID": 1, "enemyID": 6, "inFight": false},
+        {"tick": 250, "frame": 180, "screen": 3, "playerID": 1, "enemyID": 6, "defeatedEnemies": "0000000000", "unlockedEnemies": "1000010000", "victories": 0, "inFight": false},
+        {"tick": 354, "frame": 204, "screen": 3, "playerID": 1, "enemyID": 6, "defeatedEnemies": "0000000000", "unlockedEnemies": "1111111111", "victories": 0, "inFight": false},
+        {"tick": 435, "frame": 545, "screen": 5, "playerID": 1, "enemyID": 10, "inFight": false},
+        {"tick": 618, "frame": 615, "screen": 6, "playerID": 1, "enemyID": 10, "paused": 0, "fight.roundNum": 1, "fight.roundState": 0, "fight.playerWins": 0, "fight.enemyWins": 0, "fight.clock": 90, "fight.player.health": 1000, "fight.player.currMove": 1, "fight.enemy.health": 1800, "fight.enemy.currMove": 1},
+        {"tick": 2402, "frame": 726, "screen": 6, "playerID": 1, "enemyID": 10, "paused": 0, "fight.roundNum": 1, "fight.roundState": 1, "fight.playerWins": 1, "fight.enemyWins": 0, "fight.clock": 35, "fight.player.health": 100, "fight.player.currMove": 6, "fight.enemy.health": 0, "fight.enemy.currMove": 4},
+        {"tick": 2498, "frame": 615, "screen": 6, "playerID": 1, "enemyID": 10, "paused": 0, "fight.roundNum": 2, "fight.roundState": 0, "fight.playerWins": 1, "fight.enemyWins": 0, "fight.clock": 90, "fight.player.health": 1000, "fight.player.currMove": 1, "fight.enemy.health": 1800, "fight.enemy.currMove": 1},
+        {"tick": 4274, "frame": 726, "screen": 6, "playerID": 1, "enemyID": 10, "paused": 0, "fight.roundNum": 2, "fight.roundState": 1, "fight.playerWins": 2, "fight.enemyWins": 0, "fight.clock": 35, "fight.player.health": 100, "fight.player.currMove": 6, "fight.enemy.health": 0, "fight.enemy.currMove": 4},
+        {"tick": 4474, "frame": 954, "screen": 6, "playerID": 1, "enemyID": 10, "paused": 0, "defeatedEnemies": "0000000001", "unlockedEnemies": "1111111111", "victories": 1, "fight.roundNum": 2, "fight.roundState": 1, "fight.playerWins": 2, "fight.enemyWins": 0, "fight.clock": 35, "fight.player.health": 100, "fight.player.currMove": 1, "fight.enemy.health": 0, "fight.enemy.currMove": 10},
+        {"tick": 4475, "frame": 20, "screen": 6, "playerID": 1, "enemyID": 10, "paused": null, "inFight": false},
+        {"tick": 4476, "frame": 970, "screen": 7, "playerID": 1, "enemyID": 10, "inFight": false},
+        {"tick": 4854, "frame": 180, "screen": 3, "playerID": 1, "enemyID": 10, "defeatedEnemies": "0000000001", "unlockedEnemies": "1111111111", "victories": 1, "inFight": false},
+        {"tick": 5100, "frame": 204, "screen": 3, "playerID": 1, "enemyID": 10, "defeatedEnemies": "0000000001", "unlockedEnemies": "1111111111", "victories": 1, "inFight": false, "rngState": 3765912525}
+      ]
+    },
+    "villain_win": {
+      "sha256": "53e57cdefb97c8ab17f083927171caaf50d927bbd6b8bd0a9c99fd6ba0f2aec3",
+      "scenarioSha1": "c29f6112d1709aa6a41892b61245ff9a09946f18",
+      "inputSha1": "5237488d663f10611a2583c10c66eedded15416c",
+      "seed": 12345,
+      "ticks": 2142,
+      "events": 244,
+      "checks": [
+        {"tick": 1, "frame": 1, "screen": 0, "playerID": 1, "enemyID": 6, "defeatedEnemies": "0000000000", "unlockedEnemies": "1000010000", "victories": 0, "inFight": false},
+        {"tick": 2, "frame": 30, "screen": 1, "playerID": 1, "enemyID": 6, "inFight": false},
+        {"tick": 40, "frame": 55, "screen": 2, "playerID": 1, "enemyID": 6, "inFight": false},
+        {"tick": 250, "frame": 180, "screen": 3, "playerID": 1, "enemyID": 6, "defeatedEnemies": "0000000000", "unlockedEnemies": "1000010000", "victories": 0, "inFight": false},
+        {"tick": 355, "frame": 545, "screen": 5, "playerID": 9, "enemyID": 1, "inFight": false},
+        {"tick": 538, "frame": 615, "screen": 6, "playerID": 9, "enemyID": 1, "paused": 0, "fight.roundNum": 1, "fight.roundState": 0, "fight.playerWins": 0, "fight.enemyWins": 0, "fight.clock": 90, "fight.player.health": 1000, "fight.player.currMove": 1, "fight.enemy.health": 1000, "fight.enemy.currMove": 1},
+        {"tick": 1202, "frame": 726, "screen": 6, "playerID": 9, "enemyID": 1, "paused": 0, "fight.roundNum": 1, "fight.roundState": 2, "fight.playerWins": 1, "fight.enemyWins": 0, "fight.clock": 72, "fight.player.health": 550, "fight.player.currMove": 6, "fight.enemy.health": 0, "fight.enemy.currMove": 1},
+        {"tick": 1298, "frame": 615, "screen": 6, "playerID": 9, "enemyID": 1, "paused": 0, "fight.roundNum": 2, "fight.roundState": 0, "fight.playerWins": 1, "fight.enemyWins": 0, "fight.clock": 90, "fight.player.health": 1000, "fight.player.currMove": 1, "fight.enemy.health": 1000, "fight.enemy.currMove": 1},
+        {"tick": 1690, "frame": 726, "screen": 6, "playerID": 9, "enemyID": 1, "paused": 0, "fight.roundNum": 2, "fight.roundState": 2, "fight.playerWins": 2, "fight.enemyWins": 0, "fight.clock": 81, "fight.player.health": 1000, "fight.player.currMove": 6, "fight.enemy.health": 0, "fight.enemy.currMove": 1},
+        {"tick": 1890, "frame": 954, "screen": 6, "playerID": 9, "enemyID": 2, "paused": 0, "defeatedEnemies": "1000000000", "unlockedEnemies": "1100010000", "victories": 0, "fight.roundNum": 2, "fight.roundState": 2, "fight.playerWins": 2, "fight.enemyWins": 0, "fight.clock": 81, "fight.player.health": 1000, "fight.player.currMove": 1, "fight.enemy.health": 0, "fight.enemy.currMove": 10},
+        {"tick": 1891, "frame": 180, "screen": 3, "playerID": 9, "enemyID": 2, "paused": null, "defeatedEnemies": "1000000000", "unlockedEnemies": "1100010000", "victories": 0, "inFight": false},
+        {"tick": 2142, "frame": 324, "screen": 3, "playerID": 9, "enemyID": 2, "defeatedEnemies": "1000000000", "unlockedEnemies": "1100010000", "victories": 0, "inFight": false, "rngState": 2230927882}
+      ]
+    },
+    "walk_cross": {
+      "sha256": "50ada279461491846d39094a1ea73ebcaf3d69bef12a98557f4367e05cddefde",
+      "scenarioSha1": "0e0e6374c89c5d6026144ba80d15b1ce8e27fb1e",
+      "inputSha1": "25f86b4490064e47b2943c43fbfb138c1853c1ca",
+      "seed": 12345,
+      "ticks": 3012,
+      "events": 309,
+      "checks": [
+        {"tick": 1, "frame": 1, "screen": 0, "playerID": 1, "enemyID": 6, "defeatedEnemies": "0000000000", "unlockedEnemies": "1000010000", "victories": 0, "inFight": false},
+        {"tick": 2, "frame": 30, "screen": 1, "playerID": 1, "enemyID": 6, "inFight": false},
+        {"tick": 40, "frame": 55, "screen": 2, "playerID": 1, "enemyID": 6, "inFight": false},
+        {"tick": 250, "frame": 180, "screen": 3, "playerID": 1, "enemyID": 6, "defeatedEnemies": "0000000000", "unlockedEnemies": "1000010000", "victories": 0, "inFight": false},
+        {"tick": 355, "frame": 545, "screen": 5, "playerID": 1, "enemyID": 6, "inFight": false},
+        {"tick": 538, "frame": 615, "screen": 6, "playerID": 1, "enemyID": 6, "paused": 0, "fight.roundNum": 1, "fight.roundState": 0, "fight.playerWins": 0, "fight.enemyWins": 0, "fight.clock": 90, "fight.player.health": 1000, "fight.player.currMove": 1, "fight.enemy.health": 1000, "fight.enemy.currMove": 1},
+        {"tick": 930, "frame": 726, "screen": 6, "playerID": 1, "enemyID": 6, "paused": 0, "fight.roundNum": 1, "fight.roundState": 0, "fight.playerWins": 0, "fight.enemyWins": 0, "fight.clock": 81, "fight.player.health": 805, "fight.player.currMove": 12, "fight.player.x": 546.1184210526316, "fight.player.y": 0, "fight.player.nextMove": 0, "fight.player.nextMoveArg": 0, "fight.player.moveState": 2, "fight.enemy.health": 450, "fight.enemy.currMove": 23, "fight.enemy.x": 393.61842105263156, "fight.enemy.y": -32, "fight.enemy.nextMove": 9, "fight.enemy.nextMoveArg": 4, "fight.enemy.moveState": 6},
+        {"tick": 940, "frame": 726, "screen": 6, "playerID": 1, "enemyID": 6, "paused": 0, "fight.roundNum": 1, "fight.roundState": 0, "fight.playerWins": 0, "fight.enemyWins": 0, "fight.clock": 81, "fight.player.health": 805, "fight.player.currMove": 12, "fight.player.x": 546.1184210526316, "fight.player.y": 0, "fight.player.nextMove": 0, "fight.player.nextMoveArg": 0, "fight.player.moveState": 3, "fight.enemy.health": 450, "fight.enemy.currMove": 9, "fight.enemy.x": 387.61842105263156, "fight.enemy.y": -49, "fight.enemy.nextMove": 0, "fight.enemy.nextMoveArg": 0, "fight.enemy.moveState": 2},
+        {"tick": 1483, "frame": 726, "screen": 6, "playerID": 1, "enemyID": 6, "paused": 0, "fight.roundNum": 1, "fight.roundState": 1, "fight.playerWins": 1, "fight.enemyWins": 0, "fight.clock": 63, "fight.player.health": 575, "fight.player.currMove": 22, "fight.enemy.health": 0, "fight.enemy.currMove": 22},
+        {"tick": 1579, "frame": 615, "screen": 6, "playerID": 1, "enemyID": 6, "paused": 0, "fight.roundNum": 2, "fight.roundState": 0, "fight.playerWins": 1, "fight.enemyWins": 0, "fight.clock": 90, "fight.player.health": 1000, "fight.player.currMove": 1, "fight.enemy.health": 1000, "fight.enemy.currMove": 1},
+        {"tick": 3012, "frame": 726, "screen": 6, "playerID": 1, "enemyID": 6, "paused": 0, "defeatedEnemies": "0000000000", "unlockedEnemies": "1000010000", "victories": 0, "fight.roundNum": 2, "fight.roundState": 0, "fight.playerWins": 1, "fight.enemyWins": 0, "fight.clock": 46, "fight.player.health": 700, "fight.player.currMove": 1, "fight.enemy.health": 505, "fight.enemy.currMove": 1, "rngState": 267200981}
+      ]
+    },
+    "win_robin_vs_jinx": {
+      "sha256": "72bbe63e67f15d17146531fdf2693e126b32dfdb3c25261b72cbe93278fb1675",
+      "scenarioSha1": "de1129005c73d4a9c599d4bcb6025c66ec140379",
+      "inputSha1": "becab663fc21b911101d3c8b367a442076bb4675",
+      "seed": 12345,
+      "ticks": 2490,
+      "events": 539,
+      "checks": [
+        {"tick": 1, "frame": 1, "screen": 0, "playerID": 1, "enemyID": 6, "defeatedEnemies": "0000000000", "unlockedEnemies": "1000010000", "victories": 0, "inFight": false},
+        {"tick": 2, "frame": 30, "screen": 1, "playerID": 1, "enemyID": 6, "inFight": false},
+        {"tick": 40, "frame": 55, "screen": 2, "playerID": 1, "enemyID": 6, "inFight": false},
+        {"tick": 250, "frame": 180, "screen": 3, "playerID": 1, "enemyID": 6, "defeatedEnemies": "0000000000", "unlockedEnemies": "1000010000", "victories": 0, "inFight": false},
+        {"tick": 355, "frame": 545, "screen": 5, "playerID": 1, "enemyID": 6, "inFight": false},
+        {"tick": 538, "frame": 615, "screen": 6, "playerID": 1, "enemyID": 6, "paused": 0, "fight.roundNum": 1, "fight.roundState": 0, "fight.playerWins": 0, "fight.enemyWins": 0, "fight.clock": 90, "fight.player.health": 1000, "fight.player.currMove": 1, "fight.enemy.health": 1000, "fight.enemy.currMove": 1},
+        {"tick": 1447, "frame": 726, "screen": 6, "playerID": 1, "enemyID": 6, "paused": 0, "fight.roundNum": 1, "fight.roundState": 0, "fight.playerWins": 0, "fight.enemyWins": 0, "fight.clock": 64, "fight.player.health": 140, "fight.player.currMove": 6, "fight.player.x": -647, "fight.player.y": 0, "fight.player.nextMove": 0, "fight.player.nextMoveArg": 0, "fight.player.moveState": null, "fight.enemy.health": 37, "fight.enemy.currMove": 1, "fight.enemy.x": -721, "fight.enemy.y": 0, "fight.enemy.nextMove": 0, "fight.enemy.nextMoveArg": 0, "fight.enemy.moveState": null},
+        {"tick": 1448, "frame": 726, "screen": 6, "playerID": 1, "enemyID": 6, "paused": 0, "fight.roundNum": 1, "fight.roundState": 1, "fight.playerWins": 1, "fight.enemyWins": 0, "fight.clock": 64, "fight.player.health": 140, "fight.player.currMove": 6, "fight.enemy.health": 0, "fight.enemy.currMove": 1},
+        {"tick": 1544, "frame": 615, "screen": 6, "playerID": 1, "enemyID": 6, "paused": 0, "fight.roundNum": 2, "fight.roundState": 0, "fight.playerWins": 1, "fight.enemyWins": 0, "fight.clock": 90, "fight.player.health": 1000, "fight.player.currMove": 1, "fight.enemy.health": 1000, "fight.enemy.currMove": 1},
+        {"tick": 2087, "frame": 726, "screen": 6, "playerID": 1, "enemyID": 6, "paused": 0, "fight.roundNum": 2, "fight.roundState": 0, "fight.playerWins": 1, "fight.enemyWins": 0, "fight.clock": 76, "fight.player.health": 850, "fight.player.currMove": 6, "fight.player.x": -952.5, "fight.player.y": 0, "fight.player.nextMove": 0, "fight.player.nextMoveArg": 0, "fight.player.moveState": null, "fight.enemy.health": 26, "fight.enemy.currMove": 1, "fight.enemy.x": -1025, "fight.enemy.y": 0, "fight.enemy.nextMove": 0, "fight.enemy.nextMoveArg": 0, "fight.enemy.moveState": null},
+        {"tick": 2088, "frame": 726, "screen": 6, "playerID": 1, "enemyID": 6, "paused": 0, "fight.roundNum": 2, "fight.roundState": 1, "fight.playerWins": 2, "fight.enemyWins": 0, "fight.clock": 76, "fight.player.health": 850, "fight.player.currMove": 6, "fight.enemy.health": 0, "fight.enemy.currMove": 1},
+        {"tick": 2288, "frame": 954, "screen": 6, "playerID": 1, "enemyID": 7, "paused": 0, "defeatedEnemies": "0000010000", "unlockedEnemies": "1000011000", "victories": 0, "fight.roundNum": 2, "fight.roundState": 1, "fight.playerWins": 2, "fight.enemyWins": 0, "fight.clock": 76, "fight.player.health": 850, "fight.player.currMove": 1, "fight.enemy.health": 0, "fight.enemy.currMove": 10},
+        {"tick": 2289, "frame": 180, "screen": 3, "playerID": 1, "enemyID": 7, "paused": null, "defeatedEnemies": "0000010000", "unlockedEnemies": "1000011000", "victories": 0, "inFight": false},
+        {"tick": 2490, "frame": 204, "screen": 3, "playerID": 1, "enemyID": 7, "defeatedEnemies": "0000010000", "unlockedEnemies": "1000011000", "victories": 0, "inFight": false, "rngState": 1116365760}
+      ]
+    }
+  }
+}

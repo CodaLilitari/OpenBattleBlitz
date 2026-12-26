@@ -26,6 +26,7 @@
 #include "../extract/director_loader.hpp"
 #include "../extract/zip_reader.hpp"
 #include "../runtime/director_engine.hpp"
+#include "input_time.hpp"
 
 namespace {
 
@@ -79,6 +80,11 @@ double nowMs() {
     LARGE_INTEGER c{};
     QueryPerformanceCounter(&c);
     return double(c.QuadPart) * 1000.0 / double(freq.QuadPart);
+}
+
+double keyEventMs() {
+    DWORD stamp = static_cast<DWORD>(GetMessageTime());
+    return bb::eventTimeMs(nowMs(), GetTickCount(), stamp);
 }
 
 std::string utf16ToUtf8(const std::wstring& w) {
@@ -180,6 +186,7 @@ public:
     bool start(bb::AudioMixer* mixer) {
         mixer_ = mixer;
         event_ = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+        if (!event_) return false;
         WAVEFORMATEX wf{};
         wf.wFormatTag = WAVE_FORMAT_PCM;
         wf.nChannels = 2;
@@ -198,8 +205,15 @@ public:
             std::memset(&hdr_[i], 0, sizeof(WAVEHDR));
             hdr_[i].lpData = reinterpret_cast<LPSTR>(pcm_[i].data());
             hdr_[i].dwBufferLength = static_cast<DWORD>(pcm_[i].size() * sizeof(int16_t));
-            waveOutPrepareHeader(hwo_, &hdr_[i], sizeof(WAVEHDR));
-            waveOutWrite(hwo_, &hdr_[i], sizeof(WAVEHDR));
+            if (waveOutPrepareHeader(hwo_, &hdr_[i], sizeof(WAVEHDR)) != MMSYSERR_NOERROR) {
+                releaseDevice();
+                return false;
+            }
+            ++prepared_;
+            if (waveOutWrite(hwo_, &hdr_[i], sizeof(WAVEHDR)) != MMSYSERR_NOERROR) {
+                releaseDevice();
+                return false;
+            }
         }
         running_.store(true);
         thread_ = std::thread([this] { run(); });
@@ -210,9 +224,18 @@ public:
         if (!running_.exchange(false)) return;
         if (event_) SetEvent(event_);
         if (thread_.joinable()) thread_.join();
+        releaseDevice();
+    }
+
+    bool available() const { return running_.load(); }
+    ~WinAudioOut() { stop(); }
+
+private:
+    void releaseDevice() {
         if (hwo_) {
             waveOutReset(hwo_);
-            for (int i = 0; i < kNumBufs; ++i) waveOutUnprepareHeader(hwo_, &hdr_[i], sizeof(WAVEHDR));
+            for (int i = 0; i < prepared_; ++i) waveOutUnprepareHeader(hwo_, &hdr_[i], sizeof(WAVEHDR));
+            prepared_ = 0;
             waveOutClose(hwo_);
             hwo_ = nullptr;
         }
@@ -222,9 +245,6 @@ public:
         }
     }
 
-    ~WinAudioOut() { stop(); }
-
-private:
     void run() {
         while (running_.load()) {
             WaitForSingleObject(event_, 50);
@@ -240,6 +260,7 @@ private:
     }
 
     bb::AudioMixer* mixer_ = nullptr;
+    int prepared_ = 0;
     HWAVEOUT hwo_ = nullptr;
     HANDLE event_ = nullptr;
     WAVEHDR hdr_[kNumBufs]{};
@@ -274,13 +295,13 @@ struct AppState {
 
     void updateTitle() {
         if (!hwnd || !engine) return;
-        const char* mode = engine->isUsingStaticRecomp() ? "Static Recomp" : "Native Engine";
+        const char* mode = engine->handlerCoverage().complete() ? "Static Recomp" : "Native Engine";
         char buf[256];
         std::snprintf(buf, sizeof(buf),
-                      "OpenBattleBlitz (%s) — [F2: %s | F5: %s | F11: Fullscreen]",
-                      mode,
+                      "OpenBattleBlitz (%s%s) — [F2: %s | F5: %s | F11: Fullscreen]",
+                      mode, game.referenceData ? "" : ", modified data",
                       sharpPixels ? "Sharp" : "Smooth",
-                      engine->audio().isMuted() ? "Muted" : "Audio On");
+                      !audioOut.available() ? "No audio device" : engine->audio().isMuted() ? "Muted" : "Audio On");
         SetWindowTextW(hwnd, utf8ToUtf16(buf).c_str());
     }
 
@@ -332,7 +353,7 @@ struct AppState {
     void pollGamepad(double tNow) {
         if (!g_xinputGetState) return;
         XINPUT_STATE st{};
-        bool connected = (g_xinputGetState(0, &st) == ERROR_SUCCESS);
+        bool connected = GetForegroundWindow() == hwnd && g_xinputGetState(0, &st) == ERROR_SUCCESS;
         bool want[256]{};
         if (connected) {
             WORD b = st.Gamepad.wButtons;
@@ -353,8 +374,7 @@ struct AppState {
         for (int code : watched) {
             if (want[code] != padKeys[code]) {
                 padKeys[code] = want[code];
-                bool combined = liveKeys[code] || padKeys[code];
-                rawKeyQueue.push_back({tNow, code, combined});
+                if (!liveKeys[code]) rawKeyQueue.push_back({tNow, code, padKeys[code]});
             }
         }
     }
@@ -398,12 +418,17 @@ struct AppState {
     }
 
     bool loadData(const std::string& path, std::string& err) {
-        audioOut.stop();
         bb::ZipArchive pkg;
         if (!bb::loadGamePackage(path, pkg, err)) return false;
         bb::GameData newGame;
         if (!bb::loadGameData(pkg, newGame, err)) return false;
 
+        // The current session and audio remain alive if a dropped file is rejected.
+        audioOut.stop();
+        engine.reset();
+        rawKeyQueue.clear();
+        std::fill(std::begin(liveKeys), std::end(liveKeys), false);
+        std::fill(std::begin(padKeys), std::end(padKeys), false);
         game = std::move(newGame);
         engine = std::make_unique<bb::DirectorEngine>(&game);
         bb::registerStaticRecompiledScripts(*engine);
@@ -411,8 +436,8 @@ struct AppState {
             cursorId = id;
             if (hwnd) PostMessageW(hwnd, WM_SETCURSOR, reinterpret_cast<WPARAM>(hwnd), MAKELPARAM(HTCLIENT, WM_MOUSEMOVE));
         });
+        if (!audioOut.start(&engine->audio())) engine->audio().setVirtualClock(true, 0.0);
         engine->startMovie();
-        audioOut.start(&engine->audio());
         saveDataPath(path);
         updateTitle();
         return true;
@@ -472,7 +497,7 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             int mac = vkToMacCode(wp);
             if (mac >= 0 && !app->liveKeys[mac]) {
                 app->liveKeys[mac] = true;
-                app->rawKeyQueue.push_back({nowMs(), mac, true});
+                if (!app->padKeys[mac]) app->rawKeyQueue.push_back({keyEventMs(), mac, true});
             }
             return 0;
         }
@@ -481,7 +506,7 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             int mac = vkToMacCode(wp);
             if (mac >= 0 && app->liveKeys[mac]) {
                 app->liveKeys[mac] = false;
-                app->rawKeyQueue.push_back({nowMs(), mac, app->padKeys[mac]});
+                if (!app->padKeys[mac]) app->rawKeyQueue.push_back({keyEventMs(), mac, false});
             }
             return 0;
         }
@@ -489,8 +514,9 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             if (!app) break;
             double t = nowMs();
             for (int c = 0; c < 256; ++c) {
-                if (app->liveKeys[c]) {
+                if (app->liveKeys[c] || app->padKeys[c]) {
                     app->liveKeys[c] = false;
+                    app->padKeys[c] = false;
                     app->rawKeyQueue.push_back({t, c, false});
                 }
             }

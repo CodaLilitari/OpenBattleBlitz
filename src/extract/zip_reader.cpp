@@ -145,7 +145,8 @@ bool inflateZlib(const uint8_t* src, size_t srcLen, std::vector<uint8_t>& out) {
 }
 
 bool loadGameZipMemory(const uint8_t* data, size_t size, ZipArchive& out, std::string& error) {
-    out.files.clear();
+    out = {};
+    error.clear();
     out.sha1Hex = computeSha1Hex(data, size);
 
     // Find End of Central Directory (0x06054b50) scanning backwards up to 65557 bytes.
@@ -179,8 +180,9 @@ bool loadGameZipMemory(const uint8_t* data, size_t size, ZipArchive& out, std::s
     }
 
     size_t pos = cdOff;
-    for (uint16_t idx = 0; idx < totalEntries && pos + 46 <= cdOff + cdSize; ++idx) {
-        if (rdU32LE(data + pos) != 0x02014b50u) {
+    const size_t cdEnd = size_t(cdOff) + cdSize;
+    for (uint16_t idx = 0; idx < totalEntries; ++idx) {
+        if (pos + 46 > cdEnd || rdU32LE(data + pos) != 0x02014b50u) {
             error = "Invalid ZIP: bad Central Directory header";
             return false;
         }
@@ -191,13 +193,20 @@ bool loadGameZipMemory(const uint8_t* data, size_t size, ZipArchive& out, std::s
         uint16_t extraLen = rdU16LE(data + pos + 30);
         uint16_t commentLen = rdU16LE(data + pos + 32);
         uint32_t localOff = rdU32LE(data + pos + 42);
-        if (pos + 46 + nameLen > size) break;
+        if (pos + 46 + nameLen + extraLen + commentLen > cdEnd) {
+            error = "Invalid ZIP: truncated Central Directory entry";
+            return false;
+        }
 
         std::string entryName(reinterpret_cast<const char*>(data + pos + 46), nameLen);
         pos += 46 + nameLen + extraLen + commentLen;
 
         std::string base = baseNameLower(entryName);
         if (!wantFile(base)) continue;
+        if (out.files.contains(base)) {
+            error = "Ambiguous ZIP: duplicate game file " + base;
+            return false;
+        }
 
         if (uint64_t(localOff) + 30 > size || rdU32LE(data + localOff) != 0x04034b50u) {
             error = "Invalid ZIP: bad Local File Header for " + entryName;
@@ -205,7 +214,7 @@ bool loadGameZipMemory(const uint8_t* data, size_t size, ZipArchive& out, std::s
         }
         uint16_t lNameLen = rdU16LE(data + localOff + 26);
         uint16_t lExtraLen = rdU16LE(data + localOff + 28);
-        size_t dataOff = localOff + 30 + lNameLen + lExtraLen;
+        size_t dataOff = size_t(localOff) + 30 + lNameLen + lExtraLen;
         if (dataOff + compSize > size) {
             error = "Invalid ZIP: truncated entry " + entryName;
             return false;
@@ -219,14 +228,15 @@ bool loadGameZipMemory(const uint8_t* data, size_t size, ZipArchive& out, std::s
                 error = "ZIP deflate decompression failed for " + entryName;
                 return false;
             }
-            if (uncompSize != 0 && buf.size() != uncompSize) {
-                // Non-fatal if stream matches; still accept
-            }
         } else {
             error = "Unsupported ZIP compression method for " + entryName;
             return false;
         }
-        out.files[base] = std::move(buf);
+        if (buf.size() != uncompSize) {
+            error = "Invalid ZIP: size mismatch for " + entryName;
+            return false;
+        }
+        out.files.emplace(base, std::move(buf));
     }
 
     if (out.files.find("game.dcr") == out.files.end()) {
@@ -236,21 +246,52 @@ bool loadGameZipMemory(const uint8_t* data, size_t size, ZipArchive& out, std::s
     return true;
 }
 
+bool ZipArchive::usesFile(const std::string& path) const {
+    if (path.empty()) return false;
+    for (const auto& input : inputFiles) {
+        std::error_code ec;
+        if (std::filesystem::equivalent(path, input, ec)) return true;
+    }
+    return false;
+}
+
 bool loadGamePackage(const std::string& path, ZipArchive& out, std::string& error) {
     namespace fs = std::filesystem;
     std::error_code ec;
+    out = {};
+    error.clear();
     out.sourcePath = path;
 
     if (fs::is_directory(path, ec)) {
-        out.files.clear();
-        for (const auto& entry : fs::recursive_directory_iterator(path, ec)) {
-            if (!entry.is_regular_file(ec)) continue;
+        fs::recursive_directory_iterator it(path, ec), end;
+        for (; !ec && it != end; it.increment(ec)) {
+            const auto& entry = *it;
             std::string base = toLowerAscii(entry.path().filename().string());
             if (!wantFile(base)) continue;
+            if (!entry.is_regular_file(ec)) {
+                if (ec) break;
+                continue;
+            }
+            if (out.files.contains(base)) {
+                error = "Ambiguous directory: duplicate game file " + base;
+                return false;
+            }
             std::ifstream f(entry.path(), std::ios::binary);
-            if (!f) continue;
+            if (!f) {
+                error = "Could not open game file: " + base;
+                return false;
+            }
             std::vector<uint8_t> buf((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
-            out.files[base] = std::move(buf);
+            if (f.bad()) {
+                error = "Failed reading game file: " + base;
+                return false;
+            }
+            out.inputFiles.push_back(entry.path().string());
+            out.files.emplace(base, std::move(buf));
+        }
+        if (ec) {
+            error = "Could not enumerate game directory: " + ec.message();
+            return false;
         }
         if (out.files.find("game.dcr") == out.files.end()) {
             error = "Directory does not contain game.dcr: " + path;
@@ -280,10 +321,14 @@ bool loadGamePackage(const std::string& path, ZipArchive& out, std::string& erro
     if (bytes.size() >= 4 &&
         ((bytes[0] == 'X' && bytes[1] == 'F' && bytes[2] == 'I' && bytes[3] == 'R') ||
          (bytes[0] == 'R' && bytes[1] == 'I' && bytes[2] == 'F' && bytes[3] == 'X'))) {
-        return loadGamePackage(fs::path(path).parent_path().string(), out, error);
+        auto parent = fs::path(path).parent_path();
+        return loadGamePackage(parent.empty() ? "." : parent.string(), out, error);
     }
 
-    return loadGameZipMemory(bytes.data(), bytes.size(), out, error);
+    if (!loadGameZipMemory(bytes.data(), bytes.size(), out, error)) return false;
+    out.sourcePath = path;
+    out.inputFiles.push_back(path);
+    return true;
 }
 
 } // namespace bb

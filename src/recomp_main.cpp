@@ -16,11 +16,17 @@ int main(int argc, char** argv) {
         std::fprintf(stderr, "Failed to load package: %s\n", err.c_str());
         return 1;
     }
+    if (pkg.usesFile(argv[2])) {
+        std::fprintf(stderr, "Output would overwrite a game file\n");
+        return 1;
+    }
     bb::GameData game;
     if (!bb::loadGameData(pkg, game, err)) {
         std::fprintf(stderr, "Failed to parse Director movie: %s\n", err.c_str());
         return 1;
     }
+    for (const auto& warning : game.warnings)
+        std::fprintf(stderr, "Warning: %s\n", warning.c_str());
     bb::RecompStats stats;
     if (!bb::emitRecompiledCpp(game, argv[2], stats, err)) {
         std::fprintf(stderr, "Static recompilation failed: %s\n", err.c_str());

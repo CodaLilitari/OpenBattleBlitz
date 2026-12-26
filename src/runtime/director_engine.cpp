@@ -44,7 +44,7 @@ void DirectorEngine::clearAllInstances() {
     activeSpans_.clear();
     activeFrameScriptInstances_.clear();
     for (int ch = 1; ch <= kChannelCount; ++ch) {
-        stage_.sprite(ch).scriptInstanceList.clear();
+        stage_.sprite(ch).scriptInstanceList.reset();
     }
     for (auto& wp : liveInstances_) {
         if (auto sp = wp.lock()) {
@@ -56,7 +56,14 @@ void DirectorEngine::clearAllInstances() {
 
 void DirectorEngine::reset(GameData* game) {
     clearAllInstances();
+    if (game_ != game) staticHandlers_.clear();
+    staticCalls_ = bytecodeCalls_ = 0;
     game_ = game;
+    castLinks_.assign(game ? game->castLibs.size() + 1 : 1, {});
+    if (game) {
+        for (const auto& lib : game->castLibs)
+            linkCast(lib.number, lib.external ? lib.initialFileName : lib.fileName);
+    }
     stage_.reset(game);
     audio_.reset();
     activeFrameScriptIndex_ = -1;
@@ -119,7 +126,22 @@ void DirectorEngine::reset(GameData* game) {
 
 void DirectorEngine::registerStaticHandler(int scriptId, int handlerIdx, StaticHandlerFn fn) {
     uint64_t key = (uint64_t(uint32_t(scriptId)) << 32) | uint32_t(handlerIdx);
-    staticHandlers_[key] = fn;
+    if (fn) staticHandlers_[key] = fn;
+    else staticHandlers_.erase(key);
+}
+
+DirectorEngine::HandlerCoverage DirectorEngine::handlerCoverage() const {
+    HandlerCoverage result;
+    result.registered = staticHandlers_.size();
+    if (game_) {
+        for (size_t s = 0; s < game_->scripts.size(); ++s) {
+            size_t count = game_->scripts[s].handlers.size();
+            result.expected += count;
+            for (size_t h = 0; h < count; ++h)
+                result.matched += staticHandlers_.contains((uint64_t(s) << 32) | h);
+        }
+    }
+    return result;
 }
 
 void DirectorEngine::setClockMs(double ms) {
@@ -324,7 +346,7 @@ void DirectorEngine::enterScoreFrame(int f, bool jumped) {
         }
         activeSpans_.erase(ch);
         auto& spr = stage_.sprite(ch);
-        spr.scriptInstanceList.clear();
+        spr.scriptInstanceList = std::make_shared<LList>();
         if (!spr.puppet) stage_.clearScore(ch);
     }
 
@@ -376,7 +398,7 @@ void DirectorEngine::enterScoreFrame(int f, bool jumped) {
                 LVal bi = instantiateBehavior(br, ch);
                 if (bi.kind == LVal::Kind::Instance) act.instances.push_back(bi);
             }
-            spr.scriptInstanceList = act.instances;
+            spr.scriptInstanceList = std::make_shared<LList>(LList{act.instances});
             auto [insIt, _] = activeSpans_.emplace(ch, std::move(act));
             beginning.push_back(&insIt->second);
         }
@@ -426,7 +448,8 @@ void DirectorEngine::enterScoreFrame(int f, bool jumped) {
 
 void DirectorEngine::sendToSprite(int ch, const std::string& lowerEvent) {
     if (ch <= 0 || ch > kChannelCount) return;
-    auto listCopy = stage_.sprite(ch).scriptInstanceList;
+    // A handler may remove itself or replace the list during dispatch.
+    auto listCopy = stage_.sprite(ch).scriptInstanceList->items;
     for (const auto& iv : listCopy) {
         if (iv.kind == LVal::Kind::Instance && iv.inst) {
             iv.inst->setPropOwn("spritenum", LVal::makeInt(ch));
@@ -438,7 +461,7 @@ void DirectorEngine::sendToSprite(int ch, const std::string& lowerEvent) {
 
 void DirectorEngine::dispatchFrameEvent(const std::string& lowerEvent, bool callMovie) {
     for (int ch = 1; ch <= kChannelCount; ++ch) {
-        if (!stage_.sprite(ch).scriptInstanceList.empty()) {
+        if (!stage_.sprite(ch).scriptInstanceList->items.empty()) {
             sendToSprite(ch, lowerEvent);
         }
     }
@@ -489,6 +512,11 @@ void DirectorEngine::beginFrame() {
     dispatchFrameEvent("prepareframe", true);
     stage_.endImmediateUpdates();
     inPrepareFrame_ = false;
+    // A screen without a polling loop still advances to the final key state.
+    while (nextKeyTransitionIdx_ < pendingKeyTransitions_.size()) {
+        const auto& tr = pendingKeyTransitions_[nextKeyTransitionIdx_++];
+        setKeyState(tr.macCode, tr.down);
+    }
     setClockMs(frameEndClockMs_);
 }
 
@@ -644,11 +672,7 @@ LVal DirectorEngine::getObjProp(const LVal& obj, const std::string& propName) {
             if (lp == "locz") return LVal::makeInt(s.locZ);
             if (lp == "rotation") return LVal::makeFloat(s.rotation);
             if (lp == "puppet") return LVal::makeBool(s.puppet);
-            if (lp == "scriptinstancelist") {
-                auto l = std::make_shared<LList>();
-                l->items = s.scriptInstanceList;
-                return LVal::makeList(l);
-            }
+            if (lp == "scriptinstancelist") return LVal::makeList(s.scriptInstanceList);
             if (lp == "forecolor") return LVal::makeColor(s.foreColor & 0xFFFFFFu);
             if (lp == "backcolor") return LVal::makeColor(s.backColor & 0xFFFFFFu);
             return LVal::makeVoid();
@@ -710,7 +734,7 @@ LVal DirectorEngine::getObjProp(const LVal& obj, const std::string& propName) {
             const auto& cl = game_->castLibs[size_t(obj.i - 1)];
             if (lp == "number") return LVal::makeInt(cl.number);
             if (lp == "name") return LVal::makeString(cl.name);
-            if (lp == "filename") return LVal::makeString(cl.fileName);
+            if (lp == "filename") return LVal::makeString(castLinks_[obj.i].path);
             return LVal::makeVoid();
         }
         case LVal::Kind::SoundRef:
@@ -758,7 +782,7 @@ void DirectorEngine::setObjProp(const LVal& obj, const std::string& propName, co
             if (lp == "member") {
                 if (val.kind == LVal::Kind::MemberRef) stage_.setMember(ch, val.mem);
                 else if (val.isNumber() && val.toInt() <= 0) stage_.setMember(ch, nullptr);
-                else if (val.kind == LVal::Kind::String && game_) stage_.setMember(ch, game_->findMemberByName(val.s));
+                else if (val.kind == LVal::Kind::String && game_) stage_.setMember(ch, lookupMember(val, 0));
             } else if (lp == "loc" && val.kind == LVal::Kind::Point && val.pt) {
                 stage_.setLoc(ch, val.pt->locH, val.pt->locV);
             } else if (lp == "loch") stage_.setLocH(ch, val.toFloat());
@@ -777,7 +801,7 @@ void DirectorEngine::setObjProp(const LVal& obj, const std::string& propName, co
             else if (lp == "forecolor") stage_.setForeColor(ch, colorFromVal(val));
             else if (lp == "backcolor") stage_.setBackColor(ch, colorFromVal(val));
             else if (lp == "scriptinstancelist" && val.kind == LVal::Kind::List && val.list) {
-                stage_.sprite(ch).scriptInstanceList = val.list->items;
+                stage_.sprite(ch).scriptInstanceList = val.list;
             }
             break;
         }
@@ -813,7 +837,7 @@ void DirectorEngine::setObjProp(const LVal& obj, const std::string& propName, co
             }
             break;
         case LVal::Kind::CastLibRef:
-            // External casts are already loaded directly into their castLib slots at startup!
+            if (lp == "filename") linkCast(obj.i, val.toString());
             break;
         case LVal::Kind::SoundRef:
             if (lp == "volume") audio_.setVolume(obj.i, val.toInt());
@@ -857,8 +881,9 @@ LVal DirectorEngine::getTheEntity(int entityType, int entityField, const LVal& p
     } else if (entityType == 8) {
         if (entityField == 4 && game_) return LVal::makeInt(static_cast<int32_t>(game_->castLibs.size()));
         if (entityField == 2 && game_) {
-            int cl = param.isNumber() ? param.toInt() : game_->findCastLibByName(param.toString());
-            if (cl >= 1 && cl <= int(game_->castLibs.size())) {
+            int cl = param.kind == LVal::Kind::CastLibRef ? param.i :
+                     param.isNumber() ? param.toInt() : game_->findCastLibByName(param.toString());
+            if (cl >= 1 && cl <= int(game_->castLibs.size()) && castLinks_[cl].linked) {
                 const auto& lib = game_->castLibs[size_t(cl - 1)];
                 int maxN = lib.members.empty() ? 0 : lib.members.rbegin()->first;
                 return LVal::makeInt(maxN);
@@ -919,6 +944,34 @@ void DirectorEngine::applyPutChunk(uint8_t flags, int targetIdx, int firstChar, 
     *target = LVal::makeString(std::move(s));
 }
 
+// The movie initially points to empty casts. Assigning castLib.fileName
+// activates a decoded cast in this engine. Never open a script-supplied path.
+void DirectorEngine::linkCast(int number, const std::string& path) {
+    if (!game_ || number < 1 || number >= int(castLinks_.size())) return;
+    const auto& lib = game_->castLibs[number - 1];
+    const std::string base = path.substr(path.find_last_of("/\\:") + 1);
+    castLinks_[number] = {path, !lib.external || asciiLower(base) == asciiLower(lib.fileName)};
+}
+
+std::shared_ptr<MemberData> DirectorEngine::lookupMember(const LVal& key, int cast) const {
+    if (!game_ || cast < 0 || cast >= int(castLinks_.size())) return nullptr;
+    const auto name = key.isNumber() ? std::string{} : asciiLower(key.toString());
+    if (!key.isNumber() && name.empty()) return nullptr;
+    const int last = cast ? cast : int(game_->castLibs.size());
+    for (int i = cast ? cast : 1; i <= last; ++i) {
+        if (!castLinks_[i].linked) continue;
+        const auto& lib = game_->castLibs[i - 1];
+        if (key.isNumber()) {
+            auto it = lib.members.find(key.toInt());
+            if (it != lib.members.end()) return it->second;
+        } else {
+            auto it = lib.byLowerName.find(name);
+            if (it != lib.byLowerName.end()) return it->second;
+        }
+    }
+    return nullptr;
+}
+
 // =========================================================================
 // External / Built-in Calls (all 56 extCalls in game.dcr)
 // =========================================================================
@@ -936,9 +989,9 @@ LVal DirectorEngine::callExt(const std::string& name, const std::vector<LVal>& a
             if (args[1].kind == LVal::Kind::CastLibRef) cl = args[1].i;
             else if (args[1].isNumber()) cl = args[1].toInt();
             else cl = game_->findCastLibByName(args[1].toString());
+            if (cl < 1) return LVal::makeMemberRef(nullptr);
         }
-        if (args[0].isNumber()) return LVal::makeMemberRef(game_->findMember(args[0].toInt(), cl));
-        return LVal::makeMemberRef(game_->findMemberByName(args[0].toString(), cl));
+        return LVal::makeMemberRef(lookupMember(args[0], cl));
     }
     if (ln == "castlib") {
         if (!game_ || args.empty()) return LVal::makeCastLibRef(0);
@@ -1661,7 +1714,7 @@ LVal DirectorEngine::callObj(const std::string& methodName, const std::vector<LV
             return LVal::makeVoid();
         }
         // Forward to sprite's scriptInstanceList if a behavior implements it
-        auto listCopy = stage_.sprite(ch).scriptInstanceList;
+        auto listCopy = stage_.sprite(ch).scriptInstanceList->items;
         for (const auto& iv : listCopy) {
             if (iv.kind == LVal::Kind::Instance && iv.inst) {
                 std::vector<LVal> fargs = args;
@@ -1712,12 +1765,14 @@ LVal DirectorEngine::callHandler(int scriptId, int handlerIdx,
         uint64_t key = (uint64_t(uint32_t(scriptId)) << 32) | uint32_t(handlerIdx);
         auto it = staticHandlers_.find(key);
         if (it != staticHandlers_.end()) {
+            ++staticCalls_;
             return it->second(*this, self, params);
         }
     }
     if (!game_ || scriptId < 0 || scriptId >= int(game_->scripts.size())) return LVal::makeVoid();
     const auto& sc = game_->scripts[size_t(scriptId)];
     if (handlerIdx < 0 || handlerIdx >= int(sc.handlers.size())) return LVal::makeVoid();
+    ++bytecodeCalls_;
     return execBytecode(sc, sc.handlers[size_t(handlerIdx)], self, params);
 }
 
@@ -1785,12 +1840,12 @@ LVal DirectorEngine::execBytecode(const LingoScript& script, const LingoHandler&
             case 0x09: { LVal a = pop(); st.push_back(lingoNeg(a)); break; }
             case 0x0A: { LVal b = pop(), a = pop(); st.push_back(lingoJoinStr(a, b)); break; }
             case 0x0B: { LVal b = pop(), a = pop(); st.push_back(lingoJoinPadStr(a, b)); break; }
-            case 0x0C: { LVal b = pop(), a = pop(); st.push_back(LVal::makeBool(lingoCompare(a, b) < 0)); break; }
-            case 0x0D: { LVal b = pop(), a = pop(); st.push_back(LVal::makeBool(lingoCompare(a, b) <= 0)); break; }
+            case 0x0C: { LVal b = pop(), a = pop(); st.push_back(LVal::makeBool(lingoLess(a, b))); break; }
+            case 0x0D: { LVal b = pop(), a = pop(); st.push_back(LVal::makeBool(lingoLessEqual(a, b))); break; }
             case 0x0E: { LVal b = pop(), a = pop(); st.push_back(LVal::makeBool(!lingoEquals(a, b))); break; }
             case 0x0F: { LVal b = pop(), a = pop(); st.push_back(LVal::makeBool(lingoEquals(a, b))); break; }
-            case 0x10: { LVal b = pop(), a = pop(); st.push_back(LVal::makeBool(lingoCompare(a, b) > 0)); break; }
-            case 0x11: { LVal b = pop(), a = pop(); st.push_back(LVal::makeBool(lingoCompare(a, b) >= 0)); break; }
+            case 0x10: { LVal b = pop(), a = pop(); st.push_back(LVal::makeBool(lingoLess(b, a))); break; }
+            case 0x11: { LVal b = pop(), a = pop(); st.push_back(LVal::makeBool(lingoLessEqual(b, a))); break; }
             case 0x12: { LVal b = pop(), a = pop(); st.push_back(LVal::makeBool(a.toBool() && b.toBool())); break; }
             case 0x13: { LVal b = pop(), a = pop(); st.push_back(LVal::makeBool(a.toBool() || b.toBool())); break; }
             case 0x14: { LVal a = pop(); st.push_back(LVal::makeBool(!a.toBool())); break; }

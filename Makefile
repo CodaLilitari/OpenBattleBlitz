@@ -2,6 +2,7 @@
 # Zero copyrighted game data or derived scripts live in this repository.
 
 CXX          ?= g++
+PYTHON       ?= python3
 WIN_CXX      ?= x86_64-w64-mingw32-g++
 CXXFLAGS     ?= -std=c++20 -O2 -Wall -Wextra -Isrc
 WIN_CXXFLAGS ?= -std=c++20 -O2 -Wall -Wextra -Isrc
@@ -25,7 +26,10 @@ CORE_SRCS := \
 CORE_OBJS_LINUX := $(OBJ_LINUX)/codecs.o $(patsubst src/%.cpp,$(OBJ_LINUX)/%.o,$(CORE_SRCS))
 CORE_OBJS_WIN64 := $(OBJ_WIN64)/codecs.o $(patsubst src/%.cpp,$(OBJ_WIN64)/%.o,$(CORE_SRCS))
 
-.PHONY: all linux win64 recomp clean test
+HEADLESS_LINUX := $(addprefix $(OBJ_LINUX)/platform/,headless_main.o scenario.o replay_trace.o)
+HEADLESS_WIN64 := $(addprefix $(OBJ_WIN64)/platform/,headless_main.o scenario.o replay_trace.o)
+
+.PHONY: all linux win64 win64-static headless-static headless-win64-static static-source static-win64-objects recomp clean test
 
 all: $(BUILD_DIR)/bb_recomp $(BUILD_DIR)/bb_headless win64
 
@@ -58,12 +62,12 @@ $(BUILD_DIR)/bb_recomp.exe: $(CORE_OBJS_WIN64) $(OBJ_WIN64)/recomp/lingo_recomp.
 	$(WIN_CXX) $(WIN_CXXFLAGS) $^ -static -static-libgcc -static-libstdc++ -o $@
 
 # Headless verification runner (Linux)
-$(BUILD_DIR)/bb_headless: $(CORE_OBJS_LINUX) $(OBJ_LINUX)/platform/headless_main.o
+$(BUILD_DIR)/bb_headless: $(CORE_OBJS_LINUX) $(HEADLESS_LINUX)
 	@mkdir -p $(BUILD_DIR)
 	$(CXX) $(CXXFLAGS) $^ -o $@
 
 # Headless verification runner (Windows x64)
-$(BUILD_DIR)/bb_headless.exe: $(CORE_OBJS_WIN64) $(OBJ_WIN64)/platform/headless_main.o
+$(BUILD_DIR)/bb_headless.exe: $(CORE_OBJS_WIN64) $(HEADLESS_WIN64)
 	@mkdir -p $(BUILD_DIR)
 	$(WIN_CXX) $(WIN_CXXFLAGS) $^ -static -static-libgcc -static-libstdc++ -o $@
 
@@ -77,35 +81,41 @@ win64: $(CORE_OBJS_WIN64) $(OBJ_WIN64)/platform/win32_main.o $(BUILD_DIR)/bb_rec
 	@mkdir -p $(BUILD_DIR)
 	$(WIN_CXX) $(WIN_CXXFLAGS) $(CORE_OBJS_WIN64) $(OBJ_WIN64)/platform/win32_main.o $(WIN_LDFLAGS) -o $(BUILD_DIR)/OpenBattleBlitz.exe
 
-# True Ahead-Of-Time Statically-Recompiled Native Windows x64 binary (requires GAME_ZIP=<path>)
-# Example: make win64-static GAME_ZIP=/path/to/ttbattleblitz.zip
-win64-static: $(BUILD_DIR)/bb_recomp $(CORE_OBJS_WIN64) $(OBJ_WIN64)/platform/win32_main.o
+# Generate once per invocation, even when building multiple static targets.
+# Always regenerate since the local GAME_ZIP may have changed.
+static-source: $(BUILD_DIR)/bb_recomp
 	@test -n "$(GAME_ZIP)" || (echo "Set GAME_ZIP=/path/to/ttbattleblitz.zip" && exit 1)
 	@mkdir -p $(BUILD_DIR)/generated
-	./$(BUILD_DIR)/bb_recomp "$(GAME_ZIP)" $(BUILD_DIR)/generated/recomp_scripts.cpp
+	$(BUILD_DIR)/bb_recomp "$(GAME_ZIP)" $(BUILD_DIR)/generated/recomp_scripts.cpp
+
+static-win64-objects: static-source $(CORE_OBJS_WIN64)
 	$(WIN_CXX) $(WIN_CXXFLAGS) -DBB_STATIC_RECOMP -c src/runtime/director_engine.cpp -o $(OBJ_WIN64)/runtime/director_engine_static.o
 	$(WIN_CXX) -std=c++20 -O1 -fno-exceptions -Isrc -DBB_STATIC_RECOMP -c $(BUILD_DIR)/generated/recomp_scripts.cpp -o $(OBJ_WIN64)/recomp_scripts.o
+
+win64-static: static-win64-objects $(OBJ_WIN64)/platform/win32_main.o
 	$(WIN_CXX) $(WIN_CXXFLAGS) $(filter-out $(OBJ_WIN64)/runtime/director_engine.o,$(CORE_OBJS_WIN64)) \
 		$(OBJ_WIN64)/runtime/director_engine_static.o \
 		$(OBJ_WIN64)/recomp_scripts.o \
 		$(OBJ_WIN64)/platform/win32_main.o \
 		$(WIN_LDFLAGS) -o $(BUILD_DIR)/OpenBattleBlitz-static.exe
 
+headless-win64-static: static-win64-objects $(HEADLESS_WIN64)
+	$(WIN_CXX) $(WIN_CXXFLAGS) $(filter-out $(OBJ_WIN64)/runtime/director_engine.o,$(CORE_OBJS_WIN64)) \
+		$(OBJ_WIN64)/runtime/director_engine_static.o $(OBJ_WIN64)/recomp_scripts.o \
+		$(HEADLESS_WIN64) -static -static-libgcc -static-libstdc++ -o $(BUILD_DIR)/bb_headless_static.exe
+
 # Statically-recompiled Linux headless verifier (requires GAME_ZIP=<path>)
-headless-static: $(BUILD_DIR)/bb_recomp $(CORE_OBJS_LINUX) $(OBJ_LINUX)/platform/headless_main.o
-	@test -n "$(GAME_ZIP)" || (echo "Set GAME_ZIP=/path/to/ttbattleblitz.zip" && exit 1)
-	@mkdir -p $(BUILD_DIR)/generated
-	./$(BUILD_DIR)/bb_recomp "$(GAME_ZIP)" $(BUILD_DIR)/generated/recomp_scripts.cpp
+headless-static: static-source $(CORE_OBJS_LINUX) $(HEADLESS_LINUX)
 	$(CXX) $(CXXFLAGS) -DBB_STATIC_RECOMP -c src/runtime/director_engine.cpp -o $(OBJ_LINUX)/runtime/director_engine_static.o
 	$(CXX) -std=c++20 -O1 -fno-exceptions -Isrc -DBB_STATIC_RECOMP -c $(BUILD_DIR)/generated/recomp_scripts.cpp -o $(OBJ_LINUX)/recomp_scripts.o
 	$(CXX) $(CXXFLAGS) $(filter-out $(OBJ_LINUX)/runtime/director_engine.o,$(CORE_OBJS_LINUX)) \
 		$(OBJ_LINUX)/runtime/director_engine_static.o \
 		$(OBJ_LINUX)/recomp_scripts.o \
-		$(OBJ_LINUX)/platform/headless_main.o \
+		$(HEADLESS_LINUX) \
 		-o $(BUILD_DIR)/bb_headless_static
 
 # Unit test suite (clean-room, no game data required)
-$(BUILD_DIR)/bb_tests: $(CORE_OBJS_LINUX) $(OBJ_LINUX)/tests/test_runtime.o
+$(BUILD_DIR)/bb_tests: $(CORE_OBJS_LINUX) $(OBJ_LINUX)/platform/scenario.o $(OBJ_LINUX)/tests/test_runtime.o
 	@mkdir -p $(BUILD_DIR)
 	$(CXX) $(CXXFLAGS) $^ -o $@
 
@@ -114,7 +124,8 @@ $(OBJ_LINUX)/tests/%.o: tests/%.cpp
 	$(CXX) $(CXXFLAGS) -MMD -MP -c $< -o $@
 
 test: $(BUILD_DIR)/bb_tests
-	./$(BUILD_DIR)/bb_tests
+	$(BUILD_DIR)/bb_tests
+	$(PYTHON) -B tests/test_verifier.py
 
 clean:
 	rm -rf $(BUILD_DIR)
