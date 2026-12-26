@@ -1,0 +1,53 @@
+#pragma once
+#include <atomic>
+#include <cstdint>
+#include <memory>
+#include <mutex>
+
+#include "../extract/director_loader.hpp"
+
+namespace bb {
+
+class AudioMixer {
+public:
+    static constexpr int kChannels = 8; // channels 1..8 (index 0 unused)
+    static constexpr int kOutputRate = 44100;
+
+    AudioMixer();
+
+    void reset();
+    void setVirtualClock(bool enabled, double nowMs = 0.0);
+    void updateVirtualClock(double nowMs);
+    void setMuted(bool muted);
+    bool isMuted() const { return muted_.load(std::memory_order_relaxed); }
+
+    void play(int channel, std::shared_ptr<MemberData> member);
+    void stop(int channel);
+    void stopAll();
+    bool isBusy(int channel) const;
+    int getVolume(int channel) const;
+    void setVolume(int channel, int vol);
+    std::shared_ptr<MemberData> getMember(int channel) const;
+
+    // Mixes numFrames stereo interleaved int16 samples at kOutputRate. Thread-safe.
+    void mixStereoS16(int16_t* out, int numFrames);
+
+private:
+    struct Channel {
+        std::shared_ptr<MemberData> member;
+        std::shared_ptr<SoundData> sound;
+        double samplePos = 0.0; // in source samples
+        int volume = 255;       // 0..255
+        bool playing = false;
+        bool loop = false;
+        double virtualBusyUntilMs = 0.0;
+    };
+
+    mutable std::mutex mutex_;
+    Channel ch_[kChannels + 1];
+    bool virtualMode_ = false;
+    double virtualNowMs_ = 0.0;
+    std::atomic<bool> muted_{false};
+};
+
+} // namespace bb

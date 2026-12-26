@@ -1,0 +1,36 @@
+# Never commit copyrighted game files, archives, extracted assets, or generated recomp outputs
+*.dcr
+*.dir
+*.dxr
+*.cct
+*.cst
+*.cxt
+*.dll
+*.zip
+*.exe
+*.swf
+*.mp3
+*.wav
+*.aif
+*.aiff
+build/
+dist/
+local/
+extracted/
+generated/
+recomp_scripts.cpp
+
+# Build artifacts
+*.o
+*.d
+*.obj
+*.pdb
+*.ilk
+
+# OS / editors
+.DS_Store
+Thumbs.db
+*.swp
+*~
+.vscode/
+.idea/

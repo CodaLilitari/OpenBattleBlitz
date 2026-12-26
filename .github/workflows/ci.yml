@@ -1,0 +1,36 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install build toolchains
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y g++ mingw-w64 libsdl2-dev pkg-config
+      - name: Build Linux tools, SDL2 player, and run unit tests
+        run: |
+          make -j$(nproc) build/bb_recomp build/bb_headless linux test
+      - name: Cross-compile standalone Windows x64 binaries
+        run: |
+          make -j$(nproc) win64
+          ls -lh build/*.exe
+      - name: Upload Windows x64 build artifacts (BYOA, zero game data)
+        uses: actions/upload-artifact@v4
+        with:
+          name: OpenBattleBlitz-win64
+          path: |
+            build/OpenBattleBlitz.exe
+            build/bb_recomp.exe
+            build/bb_headless.exe
+            Setup-and-Play.cmd
+            LICENSE
+            LICENSE-ADDENDUM.md
+            NOTICE
+            README.md
