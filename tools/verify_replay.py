@@ -5,6 +5,7 @@ Reports state and framebuffer results independently. Exits 0 for the requested
 checks, 1 for a difference and 2 for unusable input. Uses only the Python stdlib.
 """
 import argparse
+import hashlib
 import json
 import math
 import re
@@ -81,6 +82,10 @@ def validate(data):
     rows = data.get("ticks")
     require(isinstance(rows, list) and rows, "no recorded ticks")
     if side == ORIGINAL:
+        require(data.get("complete", True) is True, "incomplete Projector capture")
+        # A stock capture has no hashes. A normalized capture must supply all of them.
+        with_hash = [isinstance(t, dict) and "fbHash" in t for t in rows]
+        require(all(with_hash) or not any(with_hash), "partial Projector frame hashes")
         for key in ("scenarioSha1", "archiveSha1"):
             require(key not in data or sha1(data[key]), f"invalid {key}")
     else:
@@ -119,10 +124,11 @@ def validate(data):
                     "invalid frame or clock")
             last_ms = t["ms"]
             require(integer(t["rngState"], -(1 << 31)) and t["rngState"] < 1 << 32, "invalid RNG state")
+            if side != ORIGINAL or "fbHash" in t:
+                require(isinstance(t["fbHash"], str) and re.fullmatch("[0-9a-f]{16}", t["fbHash"]),
+                        "invalid frame hash")
             if side == ORIGINAL:
                 continue
-            require(isinstance(t["fbHash"], str) and re.fullmatch("[0-9a-f]{16}", t["fbHash"]),
-                    "invalid frame hash")
             for field in ("unlockedPlayers", "unlockedEnemies", "defeatedEnemies"):
                 require(isinstance(t[field], str) and re.fullmatch("[01]{10}", t[field]), "invalid " + field)
             for field in ("playerID", "enemyID", "screen", "victories"):
@@ -164,9 +170,11 @@ def compare(native, reference):
                 "different game data")
     a, b = native["ticks"], reference["ticks"]
     require(len(a) == len(b), f"different durations: {len(a)} vs {len(b)}")
-    result = {"reference": side, "scope": list(BASE_FIELDS) if project else "state and frame hashes",
+    hashes = "fbHash" in b[0]
+    scope = list(BASE_FIELDS) + (["fbHash"] if hashes else [])
+    result = {"reference": side, "scope": scope if project else "state and frame hashes",
               "stateMismatchTicks": 0, "firstState": None,
-              "frameMismatchTicks": None if project else 0, "firstFrame": None}
+              "frameMismatchTicks": 0 if hashes else None, "firstFrame": None}
     if project:
         result["inputDigestAvailable"] = "scenarioSha1" in reference
         result["archiveDigestAvailable"] = "archiveSha1" in reference
@@ -180,7 +188,7 @@ def compare(native, reference):
                 # The inFight flag catches presence before any nested keys differ.
                 key = next(k for k in left if k not in right or left[k] != right[k])
                 result["firstState"] = difference(i, key, left[key], right.get(key))
-        if not project and actual["fbHash"] != expected["fbHash"]:
+        if hashes and actual["fbHash"] != expected["fbHash"]:
             result["frameMismatchTicks"] += 1
             if not result["firstFrame"]:
                 result["firstFrame"] = difference(i, "fbHash", expected["fbHash"], actual["fbHash"])
@@ -213,6 +221,48 @@ def outcomes(native, spec):
     return {"checkpoints": checked, "failedCheckpoints": failed, "firstOutcome": first}
 
 
+PROJECTOR_KEYS = ("projectorStateSha256", "projectorFramesSha256")
+
+
+def valid_digests(case):
+    return isinstance(case, dict) and all(isinstance(case.get(k), str) and
+        re.fullmatch("[0-9a-f]{64}", case[k]) for k in PROJECTOR_KEYS)
+
+
+def projector_digests(rows):
+    """Order-sensitive checks for every tick. See docs/verification.md for the wire format."""
+    state, frames = hashlib.sha256(), hashlib.sha256()
+    for row in rows:
+        tick = row["tick"]
+        rng = row["rngState"] & 0xffffffff
+        state.update(f"{tick},{row['frame']},{row['ms']},{rng}\n".encode("ascii"))
+        frames.update(f"{tick},{row['fbHash']}\n".encode("ascii"))
+    return dict(zip(PROJECTOR_KEYS, (state.hexdigest(), frames.hexdigest())))
+
+
+def pixel_check(native):
+    """Validate the optional direct RGB comparison separately from tick hashes."""
+    check = native["frameComparison"]
+    require(isinstance(check, dict) and all(integer(check.get(k)) for k in
+            ("frames", "pixels", "differentFrames", "differentPixels")), "invalid RGB check")
+    total, pixels = check["frames"], check["pixels"]
+    frames_bad, pixels_bad = check["differentFrames"], check["differentPixels"]
+    require(total == len(native["ticks"]) and pixels >= total and pixels % total == 0
+            and (not native["referenceData"] or pixels == total * 600 * 400), "incomplete RGB check")
+    require(frames_bad <= total and frames_bad <= pixels_bad <= frames_bad * (pixels // total),
+            "invalid RGB counts")
+    first = check["first"]
+    if not frames_bad:
+        require(first is None, "unexpected RGB difference")
+        return None
+    require(isinstance(first, dict) and integer(first.get("tick"), 1) and first["tick"] <= total - frames_bad + 1
+            and integer(first.get("x")) and integer(first.get("y"))
+            and (not native["referenceData"] or (first["x"] < 600 and first["y"] < 400))
+            and all(integer(first.get(k)) and first[k] <= 0xffffff for k in ("expected", "actual"))
+            and first["actual"] != first["expected"], "missing or invalid first RGB difference")
+    return {"field": "rgb", **{k: first[k] for k in ("tick", "x", "y", "expected", "actual")}}
+
+
 def verify(native, reference=None, spec=None, state_only=False):
     validate(native)
     require(native["side"] == NATIVE, "first trace must be native")
@@ -224,9 +274,21 @@ def verify(native, reference=None, spec=None, state_only=False):
         row.update(compare(native, validate(reference)))
     # Report both channels even when only state is the pass/fail criterion.
     differences = [row.get("firstState"), row.get("firstOutcome")]
+    if "frameComparison" in native:
+        row["firstPixel"] = pixel_check(native)
+        row["frameComparison"] = native["frameComparison"]
     if not state_only:
-        differences.append(row.get("firstFrame"))
+        differences.extend([row.get("firstPixel"), row.get("firstFrame")])
     row["firstDifference"] = min((d for d in differences if d), key=lambda d: d["tick"], default=None)
+    # The compact manifest detects drift between gameplay checkpoints. A digest
+    # alone cannot localize it. Preserve an exact tick from --against if available.
+    if spec is not None and any(k in spec for k in PROJECTOR_KEYS):
+        require(valid_digests(spec), "invalid Projector digests")
+        actual = projector_digests(native["ticks"])
+        row["projectorMatches"] = {k: spec[k] == actual[k] for k in PROJECTOR_KEYS}
+        for key, matched in row["projectorMatches"].items():
+            if not matched and not (state_only and key == "projectorFramesSha256") and not row["firstDifference"]:
+                row["firstDifference"] = difference(None, key, spec[key], actual[key])
     row["passed"] = row["firstDifference"] is None
     return row
 
@@ -234,8 +296,12 @@ def verify(native, reference=None, spec=None, state_only=False):
 def run(args):
     manifest = read(args.expect) if args.expect else None
     if manifest is not None:
-        require(manifest["schema"] == 1 and isinstance(manifest["cases"], dict) and manifest["cases"],
+        require(integer(manifest["schema"]) and manifest["schema"] in (1, 2) and
+                isinstance(manifest["cases"], dict) and manifest["cases"],
                 "invalid or empty expectations")
+        if manifest["schema"] == 2:
+            require(all(valid_digests(c) for c in manifest["cases"].values()),
+                    "expected whole-run Projector digests in every case")
         require(manifest["archiveSha1"] == REFERENCE_ARCHIVE and manifest["contentSha1"] == REFERENCE_CONTENT,
                 "expectations target different game files")
     require(manifest is not None or args.against, "supply --expect, --against or both")

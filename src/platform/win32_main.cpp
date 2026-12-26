@@ -82,6 +82,13 @@ double nowMs() {
     return double(c.QuadPart) * 1000.0 / double(freq.QuadPart);
 }
 
+// The message queue remembers keyboard edges, but XInput only supplies a
+// snapshot. Sample a connected foreground pad during the long 30 Hz wait.
+DWORD inputWaitMs(double remaining, bool connected) {
+    const DWORD delay = remaining > 2.0 ? static_cast<DWORD>(remaining - 1.0) : 1;
+    return connected ? std::min<DWORD>(delay, 8) : delay;
+}
+
 double keyEventMs() {
     DWORD stamp = static_cast<DWORD>(GetMessageTime());
     return bb::eventTimeMs(nowMs(), GetTickCount(), stamp);
@@ -334,24 +341,30 @@ struct AppState {
         int sw = engine ? engine->stage().width() : 600;
         int sh = engine ? engine->stage().height() : 400;
         if (clientW <= 0 || clientH <= 0) return;
-        double scale = std::min(double(clientW) / double(sw), double(clientH) / double(sh));
-        viewW = std::max(1, static_cast<int>(std::floor(double(sw) * scale)));
-        viewH = std::max(1, static_cast<int>(std::floor(double(sh) * scale)));
+        // Round down only once. Floating-point scaling can lose a pixel even
+        // on the limiting axis, shifting the image and its mouse targets.
+        viewW = int(std::clamp<int64_t>(int64_t(clientH) * sw / sh, 1, clientW));
+        viewH = int(std::clamp<int64_t>(int64_t(clientW) * sh / sw, 1, clientH));
         viewX = (clientW - viewW) / 2;
         viewY = (clientH - viewH) / 2;
     }
 
     bool clientToStage(int cx, int cy, int& sx, int& sy) const {
-        if (viewW <= 0 || viewH <= 0) return false;
+        // Reject the bars before division. A negative fraction truncates to
+        // stage coordinate zero when the image is enlarged.
+        if (cx < viewX || cy < viewY || cx >= viewX + viewW || cy >= viewY + viewH) {
+            sx = sy = -1;
+            return false;
+        }
         int sw = engine ? engine->stage().width() : 600;
         int sh = engine ? engine->stage().height() : 400;
-        sx = ((cx - viewX) * sw) / viewW;
-        sy = ((cy - viewY) * sh) / viewH;
-        return sx >= 0 && sx < sw && sy >= 0 && sy < sh;
+        sx = int(int64_t(cx - viewX) * sw / viewW);
+        sy = int(int64_t(cy - viewY) * sh / viewH);
+        return true;
     }
 
-    void pollGamepad(double tNow) {
-        if (!g_xinputGetState) return;
+    bool pollGamepad(double tNow) {
+        if (!g_xinputGetState) return false;
         XINPUT_STATE st{};
         bool connected = GetForegroundWindow() == hwnd && g_xinputGetState(0, &st) == ERROR_SUCCESS;
         bool want[256]{};
@@ -377,6 +390,7 @@ struct AppState {
                 if (!liveKeys[code]) rawKeyQueue.push_back({tNow, code, padKeys[code]});
             }
         }
+        return connected;
     }
 
     void present(HDC hdc) {
@@ -385,16 +399,17 @@ struct AppState {
         GetClientRect(hwnd, &rc);
         int cw = rc.right - rc.left;
         int ch = rc.bottom - rc.top;
+        if (cw <= 0 || ch <= 0) return;
         computeViewport(cw, ch);
 
         HBRUSH black = static_cast<HBRUSH>(GetStockObject(BLACK_BRUSH));
-        if (viewY > 0) {
+        if (viewH < ch) {
             RECT top{0, 0, cw, viewY};
             RECT bot{0, viewY + viewH, cw, ch};
             FillRect(hdc, &top, black);
             FillRect(hdc, &bot, black);
         }
-        if (viewX > 0) {
+        if (viewW < cw) {
             RECT lft{0, viewY, viewX, viewY + viewH};
             RECT rgt{viewX + viewW, viewY, cw, viewY + viewH};
             FillRect(hdc, &lft, black);
@@ -476,12 +491,14 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         }
         case WM_SYSKEYDOWN:
             if (wp == VK_RETURN && (lp & (1 << 29))) {
-                if (app) app->toggleFullscreen();
+                if (app && !(lp & (1L << 30))) app->toggleFullscreen();
                 return 0;
             }
             break;
         case WM_KEYDOWN: {
             if (!app) break;
+            // Toggle shortcuts only on the initial keydown (previous state bit 30).
+            if ((lp & (1L << 30)) && (wp == VK_F11 || wp == VK_F2 || wp == VK_F5)) return 0;
             if (wp == VK_F11) { app->toggleFullscreen(); return 0; }
             if (wp == VK_F2) {
                 app->sharpPixels = !app->sharpPixels;
@@ -637,7 +654,6 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int nCmdShow) {
 
     double prevReal = nowMs();
     double nextTickReal = prevReal;
-    double gameClock = 0.0;
 
     MSG msg{};
     while (!app.quit) {
@@ -653,7 +669,6 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int nCmdShow) {
             app.pendingDropPath.clear();
             std::string derr;
             if (app.loadData(dp, derr)) {
-                gameClock = 0.0;
                 prevReal = nowMs();
                 nextTickReal = prevReal;
             } else {
@@ -663,18 +678,19 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int nCmdShow) {
         }
 
         double curReal = nowMs();
-        app.pollGamepad(curReal);
+        const bool padConnected = app.pollGamepad(curReal);
 
         if (curReal >= nextTickReal && app.engine) {
-            double prevGame = gameClock;
-            gameClock += bb::DirectorEngine::kFrameMs;
+            const int tick = app.engine->frameTickCount();
+            const double prevGame = bb::DirectorEngine::frameTimeMs(tick);
+            const double gameClock = bb::DirectorEngine::frameTimeMs(tick + 1);
             double span = std::max(1.0, curReal - prevReal);
 
             std::vector<bb::KeyTransition> kts;
             kts.reserve(app.rawKeyQueue.size());
             for (const auto& ev : app.rawKeyQueue) {
                 double frac = std::clamp((ev.realMs - prevReal) / span, 0.0, 1.0);
-                kts.push_back({prevGame + frac * bb::DirectorEngine::kFrameMs, ev.macCode, ev.down});
+                kts.push_back({std::lerp(prevGame, gameClock, frac), ev.macCode, ev.down});
             }
             app.rawKeyQueue.clear();
             prevReal = curReal;
@@ -691,8 +707,7 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int nCmdShow) {
             if (curReal - nextTickReal > 200.0) nextTickReal = curReal;
         } else {
             double waitMs = nextTickReal - curReal;
-            if (waitMs > 2.0) Sleep(static_cast<DWORD>(waitMs - 1.0));
-            else Sleep(1);
+            Sleep(inputWaitMs(waitMs, padConnected));
         }
     }
 

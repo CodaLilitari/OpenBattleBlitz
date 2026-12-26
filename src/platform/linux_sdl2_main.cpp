@@ -129,7 +129,6 @@ int main(int argc, char** argv) {
 
     double prevReal = double(SDL_GetTicks64());
     double nextTick = prevReal;
-    double gameClock = 0.0;
 
     while (running) {
         SDL_Event ev;
@@ -172,13 +171,14 @@ int main(int argc, char** argv) {
 
         double now = double(SDL_GetTicks64());
         if (now >= nextTick) {
-            double prevGame = gameClock;
-            gameClock += bb::DirectorEngine::kFrameMs;
+            const int tick = engine.frameTickCount();
+            const double prevGame = bb::DirectorEngine::frameTimeMs(tick);
+            const double gameClock = bb::DirectorEngine::frameTimeMs(tick + 1);
             double span = std::max(1.0, now - prevReal);
             std::vector<bb::KeyTransition> kts;
             for (const auto& rk : rawKeys) {
                 double frac = std::clamp((rk.ms - prevReal) / span, 0.0, 1.0);
-                kts.push_back({prevGame + frac * bb::DirectorEngine::kFrameMs, rk.mac, rk.down});
+                kts.push_back({std::lerp(prevGame, gameClock, frac), rk.mac, rk.down});
             }
             rawKeys.clear();
             prevReal = now;

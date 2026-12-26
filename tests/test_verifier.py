@@ -95,6 +95,68 @@ class VerifierTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "scenario files"):
             v.verify(self.actual, original)
 
+    def test_projector_hashes_are_optional_but_complete_and_strict(self):
+        original = dict(side=v.ORIGINAL, scenario="fixture", seed=17, complete=True,
+                        ticks=[dict(tick=i, frame=11, ms=33*i, rngState=-1, fbHash="a"*16) for i in (1, 2, 3)])
+        row = v.verify(self.actual, original)
+        self.assertTrue(row["passed"])
+        self.assertEqual(row["frameMismatchTicks"], 0)
+        self.assertIn("fbHash", row["scope"])
+        original["ticks"][1]["fbHash"] = "b" * 16
+        row = v.verify(self.actual, original)
+        self.assertEqual(row["firstDifference"]["tick"], 2)
+        self.assertEqual(row["frameMismatchTicks"], 1)
+        self.assertTrue(v.verify(self.actual, original, state_only=True)["passed"])
+        with self.assertRaisesRegex(ValueError, "incomplete Projector"):
+            v.verify(self.actual, dict(original, complete=False))
+        del original["ticks"][1]["fbHash"]
+        with self.assertRaisesRegex(ValueError, "partial Projector"):
+            v.verify(self.actual, original)
+
+    def test_direct_rgb_is_checked_independently(self):
+        pixels = dict(frames=3, pixels=720000, differentFrames=0, differentPixels=0, first=None)
+        self.actual["frameComparison"] = pixels
+        self.assertTrue(v.verify(self.actual, self.ref)["passed"])
+        pixels.update(differentFrames=1, differentPixels=1,
+                      first=dict(tick=2, x=1, y=0, expected=0xff0000, actual=0xfe0000))
+        row = v.verify(self.actual, self.ref)
+        self.assertEqual(row["firstDifference"], dict(field="rgb", **pixels["first"]))
+        self.assertFalse(row["passed"])
+        self.assertEqual(row["frameMismatchTicks"], 0)
+        self.assertTrue(v.verify(self.actual, self.ref, state_only=True)["passed"])
+        pixels["first"]["x"] = 600
+        with self.assertRaisesRegex(ValueError, "RGB"):
+            v.verify(self.actual, self.ref)
+        pixels["first"]["x"] = 1
+        pixels["frames"] = 2
+        with self.assertRaisesRegex(ValueError, "incomplete RGB"):
+            v.verify(self.actual, self.ref)
+
+    def test_projector_digests_catch_a_recovered_tick_between_checkpoints(self):
+        spec = dict(self.spec, **v.projector_digests(self.actual["ticks"]))
+        self.assertTrue(v.verify(self.actual, spec=spec)["passed"])
+        self.actual["ticks"][0]["rngState"] = -1  # equivalent signed form
+        self.assertTrue(v.verify(self.actual, spec=spec)["passed"])
+        self.actual["ticks"][0]["ms"] -= 1
+        row = v.verify(self.actual, spec=spec)
+        self.assertFalse(row["passed"])
+        self.assertEqual(row["failedCheckpoints"], 0)
+        self.assertEqual(row["firstDifference"]["field"], "projectorStateSha256")
+        self.assertIsNone(row["firstDifference"]["tick"])
+        self.assertEqual(v.verify(self.actual, self.ref, spec)["firstDifference"]["tick"], 1)
+        self.assertFalse(v.verify(self.actual, spec=spec, state_only=True)["passed"])
+
+    def test_projector_frame_digest_respects_state_only(self):
+        spec = dict(self.spec, **v.projector_digests(self.actual["ticks"]))
+        self.actual["ticks"][0]["fbHash"] = "f" * 16
+        row = v.verify(self.actual, spec=spec)
+        self.assertFalse(row["passed"])
+        self.assertEqual(row["firstDifference"]["field"], "projectorFramesSha256")
+        self.assertTrue(v.verify(self.actual, spec=spec, state_only=True)["passed"])
+        del spec["projectorFramesSha256"]
+        with self.assertRaisesRegex(ValueError, "digests"):
+            v.verify(self.actual, spec=spec)
+
     def test_cannot_skip_align_or_reorder(self):
         for i in (1, 3, None, 2.0, True):
             self.ref["ticks"][1]["tick"] = i

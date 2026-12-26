@@ -28,7 +28,7 @@ The loader reads palette resources from `Dirapi.dll` as data. It rejects missing
 | Fullscreen | F11, also Alt+Enter on Windows | |
 | Sharp / smooth scaling on Windows | F2 | |
 
-Esc leaves the current fight. Press P to pause, then P again or click Resume. The players preserve queued keyboard event times when mapping presses into a 30 Hz tick. The Windows controller is polled. Device latency, input under load and every combo window still need live comparison with the original player.
+Esc leaves the current fight. Press P to pause, then P again or click Resume. The players preserve queued keyboard event times when mapping presses into a 30 Hz tick. With a connected XInput controller and focus, the Windows player requests at most 8 ms of sleep between polls. Long frames and OS scheduling can still delay input. Physical latency and combo timing under load need live tests.
 
 ## Build from source
 
@@ -52,9 +52,11 @@ make -j2 BUILD_DIR="$OUT" GAME_ZIP="$GAME_ZIP" headless-static headless-win64-st
 
 ## Verification
 
-`make test` runs C++ runtime assertions and Python verifier tests without game data. The [verification guide](docs/verification.md) covers the 26 pinned input recordings, expected gameplay outcomes, frame hashes, source identities and machine-readable first differences.
+`make test` runs C++ runtime assertions and Python verifier tests without game data. On a Windows host you can also run `bb_win32_tests.exe` after building with `make BUILD_DIR="$OUT" win64-tests`. The [verification guide](docs/verification.md) covers the 26 pinned input recordings, expected gameplay outcomes, frame hashes, source identities and machine-readable first differences.
 
-The current checkpoint uses a separately run [browser port](https://github.com/kodycode/tt-battle-blitz-port/tree/d59b3822d91453d255cc046413d1a77c1bb3e8f5) for the full replay comparison. The original-player evidence is narrower. We check [52 published Projector RNG values](https://github.com/kodycode/tt-battle-blitz-port/blob/d59b3822d91453d255cc046413d1a77c1bb3e8f5/tests/lingo.test.ts#L30-L38). Full original Projector gameplay, pixel and audio parity remain unverified. Earlier releases can differ from this source revision.
+In a local test of this revision, the Windows and Linux bytecode and static builds matched the [instrumented original Projector](https://github.com/kodycode/tt-battle-blitz-port/blob/d59b3822d91453d255cc046413d1a77c1bb3e8f5/docs/VERIFICATION.md) on all 68,334 recorded ticks. We compared score frame, virtual milliseconds, RNG state and stage hash. The Windows bytecode runner also matched every RGB pixel of every 600×400 stage image. The recordings use a controlled clock and input stream with the original player's sound disabled.
+
+The [browser port](https://github.com/kodycode/tt-battle-blitz-port/tree/d59b3822d91453d255cc046413d1a77c1bb3e8f5) supplied a separate set of 274 gameplay checkpoints. Its clock reads one millisecond early on 10,240 ticks against Projector. Audio fidelity, physical input latency, scaling and behavior outside these recordings still need independent tests. These results apply to this source revision only.
 
 ## Code guide
 

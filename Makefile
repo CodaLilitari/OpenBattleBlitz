@@ -29,7 +29,7 @@ CORE_OBJS_WIN64 := $(OBJ_WIN64)/codecs.o $(patsubst src/%.cpp,$(OBJ_WIN64)/%.o,$
 HEADLESS_LINUX := $(addprefix $(OBJ_LINUX)/platform/,headless_main.o scenario.o replay_trace.o)
 HEADLESS_WIN64 := $(addprefix $(OBJ_WIN64)/platform/,headless_main.o scenario.o replay_trace.o)
 
-.PHONY: all linux win64 win64-static headless-static headless-win64-static static-source static-win64-objects recomp clean test
+.PHONY: all linux win64 win64-static headless-static headless-win64-static static-source static-win64-objects recomp clean test win64-tests
 
 all: $(BUILD_DIR)/bb_recomp $(BUILD_DIR)/bb_headless win64
 
@@ -80,6 +80,12 @@ linux: $(CORE_OBJS_LINUX)
 win64: $(CORE_OBJS_WIN64) $(OBJ_WIN64)/platform/win32_main.o $(BUILD_DIR)/bb_recomp.exe $(BUILD_DIR)/bb_headless.exe
 	@mkdir -p $(BUILD_DIR)
 	$(WIN_CXX) $(WIN_CXXFLAGS) $(CORE_OBJS_WIN64) $(OBJ_WIN64)/platform/win32_main.o $(WIN_LDFLAGS) -o $(BUILD_DIR)/OpenBattleBlitz.exe
+
+# Optional synthetic GDI and input checks. Run the resulting console test on Windows.
+win64-tests: $(CORE_OBJS_WIN64)
+	@mkdir -p $(BUILD_DIR)
+	$(WIN_CXX) $(WIN_CXXFLAGS) $(CORE_OBJS_WIN64) tests/test_win32.cpp \
+		$(filter-out -mwindows -municode,$(WIN_LDFLAGS)) -o $(BUILD_DIR)/bb_win32_tests.exe
 
 # Generate once per invocation, even when building multiple static targets.
 # Always regenerate since the local GAME_ZIP may have changed.

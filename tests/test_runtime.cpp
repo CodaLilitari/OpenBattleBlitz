@@ -4,6 +4,7 @@
 #include <cstring>
 #include <memory>
 #include <string>
+#include <sstream>
 #include <vector>
 
 #include "../src/extract/director_loader.hpp"
@@ -14,6 +15,7 @@
 #include "../src/runtime/lingo_value.hpp"
 #include "../src/runtime/stage.hpp"
 #include "../src/platform/scenario.hpp"
+#include "../src/platform/frame_comparison.hpp"
 #include "../src/platform/input_time.hpp"
 
 namespace {
@@ -277,6 +279,43 @@ void testCastLinks() {
     CHECK(!e.callExt("member", {key}, true).mem, "reset restores movie link");
 }
 
+void testFrameComparison() {
+    bb::FrameComparison result;
+    const uint32_t frame[] = {0xff010203, 0xffff0080, 0xff004455, 0xffaabbcc};
+    unsigned char rgb[] = {1,2,3, 255,0,128, 0,68,85, 170,187,204};
+    CHECK(!result.matches(), "empty capture cannot pass");
+    result.compare(frame, rgb, 2, 1);
+    CHECK(result.matches(), "compare RGB against ARGB, in pixel order");
+    rgb[9] = 169;
+    result.compare(frame, rgb, 2, 2);
+    rgb[9] = 170;
+    result.compare(frame, rgb, 2, 3);
+    std::ostringstream log;
+    result.write(log);
+    CHECK(!result.matches(), "one channel off by one survives later agreement");
+    CHECK(log.str().find(R"("differentFrames":1,"differentPixels":1,"first":{"tick":2,"x":1,"y":1)") !=
+          std::string::npos, "first differing RGB pixel recorded");
+    bool skipped = false;
+    try { result.compare(frame, rgb, 2, 5); } catch (const std::runtime_error&) { skipped = true; }
+    CHECK(skipped, "reject skipped frame");
+}
+
+void testFrameClock() {
+    using bb::DirectorEngine;
+    CHECK(DirectorEngine::frameTimeMs(0) == 0, "clock at movie start");
+    CHECK(DirectorEngine::frameTimeMs(12) == 400, "first accumulated-clock error");
+    CHECK(DirectorEngine::frameTimeMs(2490) == 83000, "long replay clock");
+    CHECK(DirectorEngine::frameTimeMs(5436) == 181200, "second unlock replay clock");
+    bool exact = true;
+    for (int i = 1; i <= 30 * 60 * 60 * 24; ++i) {
+        const auto start = DirectorEngine::frameTimeMs(i - 1);
+        const auto end = DirectorEngine::frameTimeMs(i);
+        exact &= int64_t(end) == int64_t(i) * 1000 / 30 &&
+                 int64_t(start + 5.0) == int64_t(i - 1) * 1000 / 30 + 5 && end > start;
+    }
+    CHECK(exact, "24 h of frame boundaries and 5 ms key edges match the rational clock");
+}
+
 void testCoverageAndPolling() {
     CHECK(bb::eventTimeMs(100.5, 100, 85) == 85.5, "queued key uses event timestamp");
     CHECK(bb::eventTimeMs(100, 4, 0xfffffffeU) == 94, "32-bit event clock wrap");
@@ -375,6 +414,8 @@ int main() {
     testAncestorPropertyAndMethodDispatch();
     testLiveBehaviorList();
     testCastLinks();
+    testFrameComparison();
+    testFrameClock();
     testCoverageAndPolling();
     testScenario();
     testAudioMixerVirtualClock();

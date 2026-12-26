@@ -12,7 +12,8 @@ OpenBattleBlitz is developed by Andrei Kiralv with AI collaborators, credited by
 
   Coda (Codex Lily, OpenAI): local fidelity review, regression tests,
   package validation, replay tracing and comparison, runtime and platform
-  corrections, JPEG precision changes, and verification documentation.
+  corrections, JPEG precision changes, original-player comparison,
+  and verification documentation.
 
 Third-party single-header libraries bundled in src/third_party/ (public domain /
 MIT-0, Sean Barrett and David Reid):
@@ -27,8 +28,10 @@ Additional third-party material:
   Revision 4a572c7e0b1b1b755f48e29c7b9cdae2f8bb3b89, license in the header.
 
   Director RNG test values and replay scenario references from Kody Thach
-  (2026, MIT, tests/reference/LICENSE.txt). Numeric checkpoints recorded
-  against the pinned browser port. No game scripts or media are included.
+  (2026, MIT, tests/reference/LICENSE.txt). Gameplay checkpoints recorded
+  against the pinned browser port. Whole-run digests measured locally with
+  the original Projector using Kody Thach’s verification harness. No game
+  scripts or media are included.
 
 Open-source references for Director internals and verification:
 

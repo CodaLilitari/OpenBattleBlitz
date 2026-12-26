@@ -37,6 +37,11 @@ class DirectorEngine {
 public:
     static constexpr double kFrameMs = 1000.0 / 30.0;
 
+    // Projector test time is floor(tick * 1000 / 30) in Lingo. Repeatedly
+    // adding 1000/30 puts tick 12 just below 400 ms. Keep the fractional
+    // boundary for sub-frame input and round only when Lingo reads time.
+    static constexpr double frameTimeMs(int tick) { return tick * 1000.0 / 30.0; }
+
     explicit DirectorEngine(GameData* game);
     ~DirectorEngine();
 

@@ -1,4 +1,5 @@
 #include "replay_trace.hpp"
+#include "frame_comparison.hpp"
 #include "scenario.hpp"
 #include "../extract/zip_reader.hpp"
 #include "../runtime/director_engine.hpp"
@@ -159,9 +160,14 @@ void traceTick(std::ostream* json, std::ostream* text, const DirectorEngine& eng
         << frameHash(engine) << std::dec << "\"}";
 }
 
-void endTrace(std::ostream& out, const DirectorEngine& engine) {
+void endTrace(std::ostream& out, const DirectorEngine& engine, const FrameComparison* pixels) {
     out << "\n],\"dispatch\":{\"static\":" << engine.staticCalls()
-        << ",\"bytecode\":" << engine.bytecodeCalls() << "}}\n";
+        << ",\"bytecode\":" << engine.bytecodeCalls() << "}";
+    if (pixels) {
+        out << ",\"frameComparison\":";
+        pixels->write(out);
+    }
+    out << "}\n";
 }
 
 } // namespace bb

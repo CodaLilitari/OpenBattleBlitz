@@ -1,5 +1,5 @@
 {
-  "schema": 1,
+  "schema": 2,
   "source": "kodycode/tt-battle-blitz-port",
   "revision": "d59b3822d91453d255cc046413d1a77c1bb3e8f5",
   "archiveSha1": "b41c01eeedcef3c707decef5a52ffeff7de93dd5",
@@ -7,6 +7,8 @@
   "cases": {
     "diff_expert": {
       "sha256": "ba95038a6e2858b647cb1a83b16bcaf5180bc565849ad0271a420d0a77c28abe",
+      "projectorStateSha256": "fc909162e55a34b636d9073d75e5142ed61d5a1dcbc03c482ab461852ff4162c",
+      "projectorFramesSha256": "58aa42c357d9ef5b12e677272b9c623df11c1d0c93d450dd937fc9eba5b5b4cd",
       "scenarioSha1": "4d2cef8a7740cec600c880c24d7ba8b0b919ffa0",
       "inputSha1": "650530ccbd9a3b9d2c39ede3405c862520dfc39f",
       "seed": 12345,
@@ -28,6 +30,8 @@
     },
     "diff_intermediate": {
       "sha256": "7f64d53ebe9f043ee02434b096ae75c677c04239770c4697230c917262a464fb",
+      "projectorStateSha256": "8aa43942d1c18ce87a2f77afa1d180630285e44186834a1215106f5d576ce6b8",
+      "projectorFramesSha256": "3fdf1944294216d84866ba1043fa2291d9e7ea48d6eebe61597ba62d4f5dd368",
       "scenarioSha1": "ac14deb8913483f5cb80f023df2d03ca8b1e5680",
       "inputSha1": "27e1c48c089b75661a3bff7495373d3850565e87",
       "seed": 12345,
@@ -49,6 +53,8 @@
     },
     "fighter_beastboy": {
       "sha256": "054f1b1265ee6c24e12eeeefbb5ad49f1d5dbfc0a2cfa7e8c9dda53c1d0f5f76",
+      "projectorStateSha256": "e770193527d2ed22029120a66010d0c7a7f1ae783a31ec0d62afa303bee09365",
+      "projectorFramesSha256": "eaf12d61c8df7068a7f3e731711c7e1870f7d8842ebb2e34491a3bd5780f5b7f",
       "scenarioSha1": "286130b5c3a06213445520e478d329c69e1bf49c",
       "inputSha1": "bc4e28e4e2ac93fb7f366ccdffde37b00762335e",
       "seed": 12345,
@@ -67,6 +73,8 @@
     },
     "fighter_cinderblock": {
       "sha256": "1b959fed190fd45f6ccbfe6485788b32cd4f50a4ba9333ce1a8f33d153d597d0",
+      "projectorStateSha256": "944d98654e1d37b584f223d40bf42e36990db3677b11f8f2ecd30b7d3f5c42eb",
+      "projectorFramesSha256": "285ec8bcee58959a4255564e8d340839698fa64bd0c56eefe131f3674de82a0e",
       "scenarioSha1": "6320f7cc79f803afd7f293610ccf2409606cb0f0",
       "inputSha1": "be2e8097298c71486746ed50af86475ce95f8086",
       "seed": 12345,
@@ -86,6 +94,8 @@
     },
     "fighter_cyborg": {
       "sha256": "43fde960515c062cb684c689a48aa8a76f9f1b27ee69e23fbea3d365cd4a811d",
+      "projectorStateSha256": "df58b6128c98b60f742d3b904384d833c586afabcfd4409dabbda56fa78c10e7",
+      "projectorFramesSha256": "f040300c253ae7c1840e2c925d0fb317c2d92243dbcfa3b034ca081e563405dc",
       "scenarioSha1": "900256aebcc6ffb1fba3a91b389bc726620dd150",
       "inputSha1": "ec7f8560e8fd31ec6c476305fb24fec3638f3ee8",
       "seed": 12345,
@@ -103,6 +113,8 @@
     },
     "fighter_gizmo": {
       "sha256": "f793561c5c7e051fcfac9aff7f10a0c204f658967abf99f2e3e01d885f60e80d",
+      "projectorStateSha256": "2e81b58ae59ac1aa76352c387ed09baa35019653a5b8427bd65b07a73ad8fcf7",
+      "projectorFramesSha256": "0d6eea60c88a05dbbfc5a153b2d5d8e66c4c0e503cacdaafab409a80f138d943",
       "scenarioSha1": "8b4ec6f34e220e09000815f4f2176e501bae233a",
       "inputSha1": "b63ffeb85078cfa0b2b454f4ba8f9cbcec981a61",
       "seed": 12345,
@@ -120,6 +132,8 @@
     },
     "fighter_jinx": {
       "sha256": "b034b374d2aba36476023e3a7577a0cea1126eecc55353de83350797d2058120",
+      "projectorStateSha256": "345a0a8c04b458488f7fd1aa89ccae00ae2234269efddaf9a5464eafbc926db2",
+      "projectorFramesSha256": "13d62c6237f607c2de751a206368621dfe4376882df54233e241e2a8e510a176",
       "scenarioSha1": "830756d7f56df67783822fabcd3523030288e507",
       "inputSha1": "7119cb1d98b24d341d1ac105edd2714b9c7e0fa0",
       "seed": 12345,
@@ -137,6 +151,8 @@
     },
     "fighter_mammoth": {
       "sha256": "6dabfd202745f133ee91fb423683fc06bf7c2e905d58af69810106cb8deee6d7",
+      "projectorStateSha256": "e8b29b86b5abbdf079d9648402b6b4742592fd7cb83528a9683bfdab1e85878b",
+      "projectorFramesSha256": "cd3407f9e1cdf195ccb7ca4aded7c01e27ca9a8c7adb157ae97d06cbb88e6f79",
       "scenarioSha1": "a1313b5fd9461148b69b815c6b303bf241873554",
       "inputSha1": "fc2a6cdc1db2bbd7019c8e69fc3a373f6e3fe7c4",
       "seed": 12345,
@@ -156,6 +172,8 @@
     },
     "fighter_plasmus": {
       "sha256": "e6467ba721056a463eac1b697b9b24d0f31956e9e8fedd7090b04f1b1d7f7491",
+      "projectorStateSha256": "652a44d5892e27fb53c22e643f3848fd6fd41c0b9b60f4ae5c56ee6f63a0dc83",
+      "projectorFramesSha256": "e414944470fd5fe1140fe5e3b1571ca709d6855ceb7bea3097f067e7e8429f2a",
       "scenarioSha1": "1db0ac50017a8172c0e48a9fe9503b2f0d2c4e9b",
       "inputSha1": "485e94014354c088d22ea92b0497ed40a3269aba",
       "seed": 12345,
@@ -173,6 +191,8 @@
     },
     "fighter_raven": {
       "sha256": "fdfd32d5fbb1110705ca7ed9c8b73869e05d08a2fce39fea91ecd7536250e797",
+      "projectorStateSha256": "b569261a1663c0785cffb1b5f640aee25599d36c0197d26b1645ee2524cd9adc",
+      "projectorFramesSha256": "a1d427b31a5d89538df6ec2c2120df4b13ac49451b894451428002a998d9197e",
       "scenarioSha1": "1d9eb8575f2c7478f6f2d7f2905005ed9e3c180e",
       "inputSha1": "21ebb566721b2d3ebd3152185eae22b6779bc300",
       "seed": 12345,
@@ -190,6 +210,8 @@
     },
     "fighter_robin": {
       "sha256": "be05e24aa23a941688b4d9257f4167911c46e1934bd2b9e6ff39352f4fda19e5",
+      "projectorStateSha256": "9fd06336b3e12dac9971886c3888e779d17b522f87ad5252e55245913f4b287c",
+      "projectorFramesSha256": "b5e80191b014689ee12bb75a8a7f7150d9fa6034aaa2ff7ab28a0dfa155a5bc2",
       "scenarioSha1": "720c7f3a715fe9ca7220a8a35c74438605c84c48",
       "inputSha1": "1d6ddedd40d3a356878d3dd35300337916251106",
       "seed": 12345,
@@ -207,6 +229,8 @@
     },
     "fighter_starfire": {
       "sha256": "2230f9c87480db236c077d6c3a576896c682a04754cac322b4672d8974607785",
+      "projectorStateSha256": "eb0fedcc30b1551d5ade5782800e00c6df113b2b80bbda16a3dd1d9e62970f36",
+      "projectorFramesSha256": "05d7f97057de906d6a559a7dd6cc41b67e6f5a6a889b758161df520d4035933c",
       "scenarioSha1": "f3460079f4882d96a6b3f16faa6a39b40b46662e",
       "inputSha1": "75c4005e339ac1ec2cfaba14985c30e37687a00e",
       "seed": 12345,
@@ -224,6 +248,8 @@
     },
     "idle_title": {
       "sha256": "0f7add5fa5a4f727068536d24032e223afa2d9cc648f85c20f34152ba513e087",
+      "projectorStateSha256": "77ae57569795bbe68a7ccec9bae7fb27290dbfa2af06b3f45954336b7bf17c57",
+      "projectorFramesSha256": "5046dd5b46f2802deb3b3600b50cfc275878806dc47c249a595dbba17ca2855f",
       "scenarioSha1": "1eb53bbc757da3c9b92085c4ff6dc10bf6ab79fe",
       "inputSha1": "62e43d987f8a7ecc1ad011098001c5a90c576c0d",
       "seed": 1,
@@ -237,6 +263,8 @@
     },
     "menu_walkthrough": {
       "sha256": "4ff65009cf33f7a6dcf857368544147096538aef65a51be84c03c69c68aee8cc",
+      "projectorStateSha256": "5e2b4bd7eb77ffcf798838490ec4f9eff2a57a1b923cad6a71638a6a14997739",
+      "projectorFramesSha256": "5d82802e3f50c1e7e9b4a4dbb147aaed6debc51539d7207da28186045b60d791",
       "scenarioSha1": "1aa729568fe5eabb833b9948acfa63ba1e7228ac",
       "inputSha1": "bd3e0d692651327777c631a75c2ac6be3813c746",
       "seed": 12345,
@@ -254,6 +282,8 @@
     },
     "menus_misc": {
       "sha256": "11af423d8b5b992f5241e2e4148400b1d2bfa95f8a563963f72159ee41e6e4c4",
+      "projectorStateSha256": "a8cd003a665d04c956c2e514e7ce74c2ac64a438d9356c5e9f7454121cc3fdb4",
+      "projectorFramesSha256": "d95c473588b0dfb3e0c2b84c588094d590a5e1ca214b79f6c254c56022deedde",
       "scenarioSha1": "40a09c3cf1c88bfc0320ec64c68021de6ce3a901",
       "inputSha1": "4bca427b634e6d5307cd74888f30623b33a64de0",
       "seed": 12345,
@@ -289,6 +319,8 @@
     },
     "smoke_port_only": {
       "sha256": "5cf5d47bd0c49e946d68dce54d8091dceeb63157542589c3e895f449138693f8",
+      "projectorStateSha256": "f2b8061744f6f339b9fc210e32ed96e91e94dcdeeaddd0fa3b36d038a82a6df6",
+      "projectorFramesSha256": "e07fcb6dc3775c5be6fcb2fedaca6e3d9878ad570b65e786ff043fcf0c4129f5",
       "scenarioSha1": "ba80f0c6767e302d3bb9cd6e0c4358dd0252cc31",
       "inputSha1": "ff83e01ec9917c3611205277ece8cdf102c0fca4",
       "seed": 12345,
@@ -306,6 +338,8 @@
     },
     "summons_raven": {
       "sha256": "267e0edea8e0dc2c1911c78a04bc58d0f770a9f481a84d6a005dbe494e73e52f",
+      "projectorStateSha256": "9d71da4fc630d715a81e1a5a84b615efedc848c587f4a6266a838b241b18017c",
+      "projectorFramesSha256": "53c14626d6fc99aec90bb473d9714b72b1079173cd1a8135dcf7dc6bfe87aa15",
       "scenarioSha1": "d9d3aab9f97948359842ea5ab2b2aba0e254dc6d",
       "inputSha1": "341180a63b6780e84841c85e2c9c6441443a5262",
       "seed": 12345,
@@ -325,6 +359,8 @@
     },
     "summons_robin": {
       "sha256": "27d323f7cecaa443ae6eb2afe7ae439e74c38bb8a4429bc7849c6b472ea744d5",
+      "projectorStateSha256": "13d9c52c4a8489774f2a76ebcb324c218c7eaed17829b0e17c7da9a6a21c60fa",
+      "projectorFramesSha256": "0ba2e827c7854dee937e29d8588a94c07c039ba76f42d1526218c98f0fef3d5c",
       "scenarioSha1": "f1a29140a29ab5dad7e6b235044403841f2649e8",
       "inputSha1": "5abf2c17ee755877faaeb8f2243118377b037f79",
       "seed": 12345,
@@ -346,6 +382,8 @@
     },
     "timeup_ahead": {
       "sha256": "167faa1d79bc456e655bec61f655a3f1e98297d8a70cb7529054cc17e442f8df",
+      "projectorStateSha256": "c8d5dda476841433dc8175c48d6f84dec002b31d5b9a2c1f88a7e97e9e1136d9",
+      "projectorFramesSha256": "4d4b218136e2cd7e7639f51326f1d8373de179a3b8c071a48e2262a1ede4b438",
       "scenarioSha1": "be88ac89291fd5fce4172e0f0923641f2b55d8c8",
       "inputSha1": "8076057c25bbda90a8794b2f5fde68649db09f40",
       "seed": 12345,
@@ -365,6 +403,8 @@
     },
     "timeup_behind": {
       "sha256": "ab90533eb85d3e0ec54f3e217212f9cb16e7f848d09c43e6f6d2d1cf195f0e93",
+      "projectorStateSha256": "52f15378b5882acaabc5e4f31092cc18ff59f33a16a9de8be675d916cfec30c5",
+      "projectorFramesSha256": "196cf28f899ebeeacdea5e5aecd0edf5aca8d91ee165dd08b640dc4e081fd24d",
       "scenarioSha1": "56fedb73b8b377b69c6ede219b9e6d225ad905f1",
       "inputSha1": "5df65acfe792f63e5c5bfe67e97abd1f62fc7e5a",
       "seed": 12345,
@@ -384,6 +424,8 @@
     },
     "unlock_chain_1": {
       "sha256": "e8ee1bffd4b5e267c7909739c3286f9940ca454f50ee69202a0f2ecea8507fea",
+      "projectorStateSha256": "10a9d1153f21f121801dcdf33389d59488cf4e76c86d1998f9ad00424911e427",
+      "projectorFramesSha256": "f5d2806c8652ce61aaa92273381802755236ecee8ea9a1135ffe70820c513ebc",
       "scenarioSha1": "73ad61380abe4ab6b1f26228bf833eecd9a9d4c1",
       "inputSha1": "fb82b861e00ac4db774f6a66d6a31f52d2ce6b84",
       "seed": 12345,
@@ -414,6 +456,8 @@
     },
     "unlock_chain_2": {
       "sha256": "622eda2316f45d6729a443f2130b3164dfd210a9e378fcc5e1a7e7360a46c3dd",
+      "projectorStateSha256": "277579bd68dd452bca712a7812ade16435c9b6f840262b8d4903ee3a1e2cb2e1",
+      "projectorFramesSha256": "ea81433bac276235ec2f495513dd0967c6b83dc2cf6a91436fcd46e9fc3852e5",
       "scenarioSha1": "e1d68150b3355dd8cd852df74f387ae968e904bc",
       "inputSha1": "741591e5fb6fb8a62539d9dffea264c8aaa2f47c",
       "seed": 12345,
@@ -449,6 +493,8 @@
     },
     "unlock_chain_3": {
       "sha256": "1a70af0778bdb5fd5fe36820d60bf27d7c561bf4b18138ba2c0036bd1e8089e7",
+      "projectorStateSha256": "88e043bffafb227ba8bc120c7b67a77a60e9ddf9b473f81289cd47eeed85e011",
+      "projectorFramesSha256": "98979db84f46b37e5bdc76dcd95808f1849f7c09cadb5f20cb4867b7ef92b268",
       "scenarioSha1": "5f8f4e6c3083c7d92ae97b332653884d50bfbf78",
       "inputSha1": "1afc0a8f41085f686704c4beb7f452d864b1c42a",
       "seed": 12345,
@@ -474,6 +520,8 @@
     },
     "villain_win": {
       "sha256": "53e57cdefb97c8ab17f083927171caaf50d927bbd6b8bd0a9c99fd6ba0f2aec3",
+      "projectorStateSha256": "67b2327c013d7ce34475192e0bc7c3c5d1055bae108b78cb36c402438b5f55e3",
+      "projectorFramesSha256": "6a01c6900386154e1316ff969b1f7a868dfaa3f6f98bf060df782b077faa02c0",
       "scenarioSha1": "c29f6112d1709aa6a41892b61245ff9a09946f18",
       "inputSha1": "5237488d663f10611a2583c10c66eedded15416c",
       "seed": 12345,
@@ -496,6 +544,8 @@
     },
     "walk_cross": {
       "sha256": "50ada279461491846d39094a1ea73ebcaf3d69bef12a98557f4367e05cddefde",
+      "projectorStateSha256": "99e879f4fc757d3686366b5ed9bc2e5c38cfdcdd92e83a03eae8c7f161870dd0",
+      "projectorFramesSha256": "009988cd3a8f0d540f10438fa309793a9613b11823e030847582b99f1b21e8f0",
       "scenarioSha1": "0e0e6374c89c5d6026144ba80d15b1ce8e27fb1e",
       "inputSha1": "25f86b4490064e47b2943c43fbfb138c1853c1ca",
       "seed": 12345,
@@ -517,6 +567,8 @@
     },
     "win_robin_vs_jinx": {
       "sha256": "72bbe63e67f15d17146531fdf2693e126b32dfdb3c25261b72cbe93278fb1675",
+      "projectorStateSha256": "0626c905df81168e8920b549ca5ff580ba5800c07d80fec81bf2f660a75adb35",
+      "projectorFramesSha256": "3b622dc37d43697702716c458bb45c6887c2876db282542a2f0cf7f595b344eb",
       "scenarioSha1": "de1129005c73d4a9c599d4bcb6025c66ec140379",
       "inputSha1": "becab663fc21b911101d3c8b367a442076bb4675",
       "seed": 12345,

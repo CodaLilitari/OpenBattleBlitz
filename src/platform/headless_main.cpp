@@ -1,4 +1,5 @@
 #include "replay_trace.hpp"
+#include "frame_comparison.hpp"
 #include "scenario.hpp"
 #include "../extract/director_loader.hpp"
 #include "../extract/zip_reader.hpp"
@@ -50,13 +51,13 @@ int run(int argc, char** argv) {
     if (argc < 2 || std::string(argv[1]) == "--help") {
         std::puts("bb_headless <zip|directory|game.dcr> [--scenario FILE] [--ticks N] [--seed N]\n"
                   "    [--trace FILE] [--trace-json FILE] [--require-reference] [--require-static]\n"
-                  "    [--check-data] [--dump 1,30,60 --out DIR]\n"
+                  "    [--check-data] [--dump 1,30,60 --out DIR] [--compare-frames DIR]\n"
                   "bb_headless --inspect-scenario FILE");
         return argc < 2 ? 1 : 0;
     }
 
     const std::string package = argv[1];
-    std::string scenarioPath, textPath, jsonPath, outDir;
+    std::string scenarioPath, textPath, jsonPath, outDir, framesDir;
     int ticks = 0, seed = 0;
     bool overrideSeed = false, requireReference = false, requireStatic = false, checkData = false;
     std::vector<int> dumpTicks;
@@ -70,6 +71,7 @@ int run(int argc, char** argv) {
         else if (arg == "--trace") textPath = value();
         else if (arg == "--trace-json") jsonPath = value();
         else if (arg == "--out") outDir = value();
+        else if (arg == "--compare-frames") framesDir = value();
         else if (arg == "--require-reference") requireReference = true;
         else if (arg == "--require-static") requireStatic = true;
         else if (arg == "--check-data") checkData = true;
@@ -82,6 +84,14 @@ int run(int argc, char** argv) {
             std::string token;
             while (std::getline(ss, token, ',')) dumpTicks.push_back(integer(token));
         } else throw std::invalid_argument("Unknown option: " + arg);
+    }
+    if (!framesDir.empty()) {
+        if (jsonPath.empty() || scenarioPath.empty() || !outDir.empty() || !dumpTicks.empty())
+            throw std::invalid_argument("--compare-frames needs --scenario and --trace-json, without --dump or --out");
+        if (!fs::is_directory(framesDir)) throw std::invalid_argument("Missing frame directory");
+        // Never truncate a capture (also covers hard links and alternate names).
+        if (fs::exists(jsonPath) || (!textPath.empty() && fs::exists(textPath)))
+            throw std::invalid_argument("Use fresh trace files for a frame comparison");
     }
     if (checkData && (!scenarioPath.empty() || !textPath.empty() || !jsonPath.empty() || ticks ||
                       overrideSeed || !dumpTicks.empty() || !outDir.empty()))
@@ -140,17 +150,17 @@ int run(int argc, char** argv) {
     engine.startMovie();
     if (json.is_open()) bb::startTrace(json, engine, input);
 
+    bb::FrameComparison comparison;
     std::map<int, std::vector<bb::ScenarioEvent>> byTick;
     for (const auto& ev : input.events) byTick[ev.tick].push_back(ev);
-    double clock = 0.0;
     for (int tick = 1; tick <= input.ticks; ++tick) {
-        const double start = clock;
-        clock += bb::DirectorEngine::kFrameMs;
+        const double start = bb::DirectorEngine::frameTimeMs(tick - 1);
+        const double clock = bb::DirectorEngine::frameTimeMs(tick);
         std::vector<bb::KeyTransition> keys;
         if (auto it = byTick.find(tick); it != byTick.end()) {
             for (const auto& ev : it->second) {
                 if (ev.type == "move") engine.setMousePos(ev.x, ev.y);
-                else if (ev.type == "key") keys.push_back({start + ev.subMs, ev.key, ev.down});
+                else if (ev.type == "key") keys.push_back({std::min(start + ev.subMs, clock), ev.key, ev.down});
                 else engine.queueMouseEvent(ev.type == "down" ? bb::MouseEvent::Type::Down :
                                             bb::MouseEvent::Type::Up, ev.x, ev.y);
             }
@@ -159,6 +169,7 @@ int run(int argc, char** argv) {
             return a.timeMs < b.timeMs;
         });
         engine.runTick(clock, keys);
+        if (!framesDir.empty()) comparison.check(framesDir, engine.stage(), tick);
         if (json.is_open() || text.is_open()) {
             bb::traceTick(json.is_open() ? &json : nullptr, text.is_open() ? &text : nullptr, engine);
             if (!json || !text) throw std::runtime_error("Trace write failed at tick " + std::to_string(tick));
@@ -172,13 +183,19 @@ int run(int argc, char** argv) {
         }
     }
     if (json.is_open()) {
-        bb::endTrace(json, engine);
+        bb::endTrace(json, engine, framesDir.empty() ? nullptr : &comparison);
         json.close();
     }
     if (text.is_open()) text.close();
     if (!json || !text) throw std::runtime_error("Trace finalization failed");
     if (requireStatic && (!engine.staticCalls() || engine.bytecodeCalls()))
         throw std::runtime_error("Static execution requirement failed");
+    if (!framesDir.empty()) {
+        std::cout << "RGB comparison: ";
+        comparison.write(std::cout);
+        std::cout << '\n';
+        if (!comparison.matches()) return 1;
+    }
     std::printf("Done: tick=%d frame=%d rng=%d fbHash=%016llx\n",
                 input.ticks, engine.currentFrame(), engine.getRandomSeed(),
                 static_cast<unsigned long long>(bb::frameHash(engine)));
