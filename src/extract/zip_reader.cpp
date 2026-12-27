@@ -1,4 +1,5 @@
 #include "zip_reader.hpp"
+#include "paths.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -11,6 +12,10 @@
 
 namespace bb {
 namespace {
+
+// Keep a mistaken file selection bounded. The supported set is under 8 MiB.
+constexpr size_t maxArchive = 512 * 1024 * 1024;
+constexpr size_t maxData = 128 * 1024 * 1024;
 
 inline uint16_t rdU16LE(const uint8_t* p) {
     return static_cast<uint16_t>(p[0] | (uint16_t(p[1]) << 8));
@@ -179,6 +184,7 @@ bool loadGameZipMemory(const uint8_t* data, size_t size, ZipArchive& out, std::s
         return false;
     }
 
+    size_t remaining = maxData;
     size_t pos = cdOff;
     const size_t cdEnd = size_t(cdOff) + cdSize;
     for (uint16_t idx = 0; idx < totalEntries; ++idx) {
@@ -220,14 +226,28 @@ bool loadGameZipMemory(const uint8_t* data, size_t size, ZipArchive& out, std::s
             return false;
         }
 
+        if (uncompSize > remaining || compSize > maxArchive) {
+            error = "Game data exceeds extraction limit";
+            return false;
+        }
+        remaining -= uncompSize;
         std::vector<uint8_t> buf;
         if (method == 0) {
+            if (compSize != uncompSize) {
+                error = "Invalid ZIP: size mismatch for " + entryName;
+                return false;
+            }
             buf.assign(data + dataOff, data + dataOff + compSize);
         } else if (method == 8) {
-            if (!inflateRaw(data + dataOff, compSize, buf)) {
+            // Bound the decoder by the declared size, even for an empty member.
+            buf.resize(std::max<uint32_t>(1,uncompSize));
+            int length = stbi_zlib_decode_noheader_buffer(reinterpret_cast<char*>(buf.data()),int(buf.size()),
+                reinterpret_cast<const char*>(data + dataOff),int(compSize));
+            if (length < 0) {
                 error = "ZIP deflate decompression failed for " + entryName;
                 return false;
             }
+            buf.resize(size_t(length));
         } else {
             error = "Unsupported ZIP compression method for " + entryName;
             return false;
@@ -250,7 +270,7 @@ bool ZipArchive::usesFile(const std::string& path) const {
     if (path.empty()) return false;
     for (const auto& input : inputFiles) {
         std::error_code ec;
-        if (std::filesystem::equivalent(path, input, ec)) return true;
+        if (std::filesystem::equivalent(nativePath(path), nativePath(input), ec)) return true;
     }
     return false;
 }
@@ -262,11 +282,13 @@ bool loadGamePackage(const std::string& path, ZipArchive& out, std::string& erro
     error.clear();
     out.sourcePath = path;
 
-    if (fs::is_directory(path, ec)) {
-        fs::recursive_directory_iterator it(path, ec), end;
+    const auto source = nativePath(path);
+    if (fs::is_directory(source, ec)) {
+        size_t remaining = maxData;
+        fs::recursive_directory_iterator it(source, ec), end;
         for (; !ec && it != end; it.increment(ec)) {
             const auto& entry = *it;
-            std::string base = toLowerAscii(entry.path().filename().string());
+            std::string base = toLowerAscii(utf8Path(entry.path().filename()));
             if (!wantFile(base)) continue;
             if (!entry.is_regular_file(ec)) {
                 if (ec) break;
@@ -276,17 +298,24 @@ bool loadGamePackage(const std::string& path, ZipArchive& out, std::string& erro
                 error = "Ambiguous directory: duplicate game file " + base;
                 return false;
             }
-            std::ifstream f(entry.path(), std::ios::binary);
+            std::ifstream f(entry.path(), std::ios::binary | std::ios::ate);
             if (!f) {
                 error = "Could not open game file: " + base;
                 return false;
             }
-            std::vector<uint8_t> buf((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
-            if (f.bad()) {
+            const auto size = std::streamoff(f.tellg());
+            if (size < 0 || uint64_t(size) > remaining) {
+                error = "Invalid or oversized game file: " + base;
+                return false;
+            }
+            remaining -= size_t(size);
+            std::vector<uint8_t> buf(static_cast<size_t>(size));
+            f.seekg(0);
+            if (!f.read(reinterpret_cast<char*>(buf.data()), size) || f.peek() != EOF) {
                 error = "Failed reading game file: " + base;
                 return false;
             }
-            out.inputFiles.push_back(entry.path().string());
+            out.inputFiles.push_back(utf8Path(entry.path()));
             out.files.emplace(base, std::move(buf));
         }
         if (ec) {
@@ -300,7 +329,7 @@ bool loadGamePackage(const std::string& path, ZipArchive& out, std::string& erro
         return true;
     }
 
-    std::ifstream f(path, std::ios::binary | std::ios::ate);
+    std::ifstream f(source, std::ios::binary | std::ios::ate);
     if (!f) {
         error = "Could not open file: " + path;
         return false;
@@ -308,6 +337,10 @@ bool loadGamePackage(const std::string& path, ZipArchive& out, std::string& erro
     std::streamsize sz = f.tellg();
     if (sz <= 0) {
         error = "Empty file: " + path;
+        return false;
+    }
+    if (uint64_t(sz) > maxArchive) {
+        error = "Select a Battle Blitz ZIP or game.dcr under 512 MiB.";
         return false;
     }
     f.seekg(0, std::ios::beg);
@@ -321,8 +354,8 @@ bool loadGamePackage(const std::string& path, ZipArchive& out, std::string& erro
     if (bytes.size() >= 4 &&
         ((bytes[0] == 'X' && bytes[1] == 'F' && bytes[2] == 'I' && bytes[3] == 'R') ||
          (bytes[0] == 'R' && bytes[1] == 'I' && bytes[2] == 'F' && bytes[3] == 'X'))) {
-        auto parent = fs::path(path).parent_path();
-        return loadGamePackage(parent.empty() ? "." : parent.string(), out, error);
+        auto parent = source.parent_path();
+        return loadGamePackage(parent.empty() ? "." : utf8Path(parent), out, error);
     }
 
     if (!loadGameZipMemory(bytes.data(), bytes.size(), out, error)) return false;

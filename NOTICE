@@ -14,7 +14,13 @@ OpenBattleBlitz is developed by Andrei Kiralv with AI collaborators, credited by
   package validation, replay tracing and comparison, runtime and platform
   corrections, JPEG precision changes, original-player comparison,
   live input and audio timing, gamepad support, project metadata,
-  README screenshots and verification documentation.
+  README screenshots and verification documentation, optional graphics and
+  audio support, first-run launchers and source-dependent pack recipes.
+
+  The audio workflow builds on the JK and MotS sound pack work by Andrei,
+  Vespera, Red and Coda. FlashSR estimated the upper band of the 128 non-music
+  masters offline. Players build their own packs locally. The recipe contains
+  no model weights or music samples.
 
 Third-party single-header libraries bundled in src/third_party/ (public domain /
 MIT-0, Sean Barrett and David Reid):
@@ -48,7 +54,7 @@ Teen Titans: Battle Blitz was developed by This Is Pop for Cartoon Network
 and copyright DC Comics and Cartoon Network / Warner Bros. Discovery. Macromedia
 Director and Shockwave are trademarks of Adobe Inc. This project is not
 affiliated with or endorsed by This Is Pop, Cartoon Network, DC Comics, Warner
-Bros. Discovery, or Adobe. The four README screenshots show the native player
+Bros. Discovery, or Adobe. The gameplay screenshots show the native player
 running the original game and remain subject to their respective owners' rights.
 No game files or recompiled game scripts are included. All trademarks belong
 to their respective owners.

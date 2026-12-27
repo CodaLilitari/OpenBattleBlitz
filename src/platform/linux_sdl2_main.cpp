@@ -13,6 +13,7 @@
 #include "../extract/zip_reader.hpp"
 #include "../runtime/director_engine.hpp"
 #include "../runtime/enhancements.hpp"
+#include "../setup/launcher.hpp"
 #include "input_time.hpp"
 #include "sdl_controller.hpp"
 
@@ -61,8 +62,10 @@ void sdlAudioCallback(void* userdata, Uint8* stream, int len) {
 int main(int argc, char** argv) {
     bb::EnhancementOptions options;
     std::string gamePath, err;
-    if (!bb::playerArguments({argv+1,argv+argc}, gamePath, options, err) || gamePath.empty()) {
-        std::fprintf(stderr, "%s\nUsage: OpenBattleBlitz <game> [--hd] [--textures DIR] [--sounds DIR]\n", err.c_str());
+    auto action = bb::setup::preparePlayer({argv+1,argv+argc}, gamePath, options, err);
+    if (action == bb::setup::Action::Cancel) return 0;
+    if (action == bb::setup::Action::Error) {
+        std::fprintf(stderr, "%s\nUsage: OpenBattleBlitz [--setup [SOURCE] | GAME [--hd] [--textures DIR] [--sounds DIR]]\n", err.c_str());
         return 1;
     }
     bb::ZipArchive pkg;
@@ -130,7 +133,8 @@ int main(int argc, char** argv) {
     SDL_AudioDeviceID adev = SDL_InitSubSystem(SDL_INIT_AUDIO) == 0
                              ? SDL_OpenAudioDevice(nullptr, 0, &want, &have, 0) : 0;
     auto updateTitle = [&]() {
-        std::string text = title + (sharp ? " — F2: Sharp" : " — F2: Smooth");
+        // X11 may leave the initial title unchanged on a non-UTF-8 locale.
+        std::string text = title + (sharp ? " | F2: Sharp" : " | F2: Smooth");
         text += !options.hd ? " | F3: Original" : game.textureCount ? " | F3: HD pack" : " | F3: Ink 2x";
         if (game.soundCount) text += engine.audio().isEnhanced() ? " | F4: HD audio" : " | F4: Original audio";
         text += !adev ? " | No audio device" : engine.audio().isMuted() ? " | F5: Muted" : " | F5: Audio On";

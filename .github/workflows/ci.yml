@@ -5,42 +5,67 @@ on:
     branches: [main]
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   build-and-test:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    env:
+      WIN_CXX: x86_64-w64-mingw32-g++-posix
     steps:
       - uses: actions/checkout@v4
       - name: Install build toolchains
         run: |
           sudo apt-get update
-          sudo apt-get install -y g++ mingw-w64 libsdl2-dev pkg-config
-      - name: Build Linux tools, SDL2 player, and run unit tests
+          sudo apt-get install -y g++ g++-mingw-w64-x86-64-posix libsdl2-dev libgtk-3-dev pkg-config xvfb xauth
+      - name: Build players and run data-free tests
         run: |
-          make -j$(nproc) build/bb_recomp build/bb_headless linux test sdl-tests
-      - name: Cross-compile standalone Windows x64 binaries
-        run: |
-          make -j$(nproc) win64 win64-tests
-          ls -lh build/*.exe
-      - name: Upload the Windows x64 player, tools and documentation
+          make -j2 all linux test sdl-tests gtk-tests win64-tests win64-setup-tests
+          xvfb-run -a build/bb_setup_tests "$RUNNER_TEMP/new-install"
+          python3 -B tools/package.py build "$RUNNER_TEMP/dist"
+      - name: Upload the ready-to-extract Windows player
         uses: actions/upload-artifact@v4
         with:
           name: OpenBattleBlitz-win64
-          path: |
-            build/OpenBattleBlitz.exe
-            build/bb_recomp.exe
-            build/bb_headless.exe
-            Setup-and-Play.cmd
-            LICENSE
-            LICENSE-ADDENDUM.md
-            NOTICE
-            README.md
-            .recomp.json
-            docs/verification.md
-            docs/enhancements.md
-            docs/screenshots/*.png
-            tests/replays.json
-            tests/reference/LICENSE.txt
-            tools/make_hd_digits.py
-            tools/run_replays.py
-            tools/verify_replay.py
+          path: ${{ runner.temp }}/dist/OpenBattleBlitz-win64/
           include-hidden-files: true
+          if-no-files-found: error
+      - name: Upload Linux player with executable permissions preserved
+        uses: actions/upload-artifact@v4
+        with:
+          name: OpenBattleBlitz-linux-x64
+          path: ${{ runner.temp }}/dist/OpenBattleBlitz-linux-x64.tar.gz
+          if-no-files-found: error
+      - name: Pass the synthetic test programs to the Windows runner
+        uses: actions/upload-artifact@v4
+        with:
+          name: win64-test-tools
+          retention-days: 1
+          path: |
+            build/bb_win32_tests.exe
+            build/bb_setup_tests.exe
+          if-no-files-found: error
+
+  windows-checks:
+    needs: build-and-test
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: OpenBattleBlitz-win64
+          path: player
+      - uses: actions/download-artifact@v4
+        with:
+          name: win64-test-tools
+          path: tools-win
+      - name: Check the shipped setup tool and hidden Win32 controls
+        shell: pwsh
+        run: |
+          python -B tests/test_setup.py player/bb_setup.exe
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & .\tools-win\bb_win32_tests.exe
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & .\tools-win\bb_setup_tests.exe "$env:RUNNER_TEMP\new-install"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }

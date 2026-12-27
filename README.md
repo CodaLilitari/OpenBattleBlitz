@@ -17,11 +17,17 @@ Play *Teen Titans: Battle Blitz* on Windows x64 or Linux using your own copy of 
 
 ## Play
 
-1. Supply `ttbattleblitz.zip` or an extracted directory with `game.dcr`, `Dirapi.dll` and all 11 `char_*.cct` casts. The reference ZIP has SHA-1 `b41c01eeedcef3c707decef5a52ffeff7de93dd5`. Keep only one copy of each required file under the chosen directory.
-2. On Windows, build this revision or extract a [Windows release](https://github.com/CodaLilitari/OpenBattleBlitz/releases). Place the ZIP beside `OpenBattleBlitz.exe` and launch it, use `Setup-and-Play.cmd`, or select the ZIP or movie when prompted. You can also drop the package on the running window.
-3. On Linux, pass the game path as an argument, for example `build/OpenBattleBlitz /path/to/ttbattleblitz.zip`.
+1. Get the latest successful [CI build on main](https://github.com/CodaLilitari/OpenBattleBlitz/actions/workflows/ci.yml?query=branch%3Amain) or [build from source](#build-from-source). Extract the entire `OpenBattleBlitz-win64` artifact. On Linux, unpack the `.tar.gz` inside `OpenBattleBlitz-linux-x64`. Keep the `recipes` folder beside the player. The older v0.1.0 release predates this setup.
+2. Run **OpenBattleBlitz.exe** on Windows or **./OpenBattleBlitz** on Linux. Browse to your `ttbattleblitz.zip` or `game.dcr`. You can also drop the archive or paste a folder path.
+3. Choose **HD picture**, **HD sound**, both or neither. Click **Set up and play**. The launcher checks all 13 original files, copies just those files into your local install and builds the selected packs offline. Both switches start off.
 
-The loader reads palette resources from `Dirapi.dll` as data. It rejects missing, empty, ambiguous or unusable required files. Repacking a ZIP or extracting it preserves its reference status when all 13 required files are identical. Modified data is marked in the title. Use `bb_headless <package> --check-data --require-reference` to check the files before testing.
+<p align="center">
+  <a href="docs/setup.md"><img src="docs/screenshots/setup.png" width="650" alt="OpenBattleBlitz first-run window with an example ZIP and both optional packs selected"></a>
+</p>
+
+Next time, launch the player directly. Change your saved settings or rebuild a damaged pack with **Setup-and-Play.cmd** on Windows or `./OpenBattleBlitz --setup` on Linux. See the [setup guide](docs/setup.md) for supported files, local storage, repair and console commands.
+
+For one session, pass a ZIP, `game.dcr` or game directory directly. The runtime labels modified packages in the title. Setup requires matching originals. The loader reads palette resources from `Dirapi.dll` as data.
 
 ### Controls
 
@@ -47,29 +53,40 @@ Both players assign queued input to the corresponding 30 Hz tick after a short d
 
 ## Optional graphics and sound
 
-The player starts with the original picture and sound. Press **F3** to try a 2× edge filter on the whole frame. Press it again to return to the 600×400 stage. **F2** controls how the result fits your window.
+| Setting | What changes |
+|---|---|
+| **HD picture** | Ink 2× follows edges across the entire picture at 1200×800. Twenty newly drawn score and timer digits replace the small original bitmaps. The stage and hit tests stay at 600×400. |
+| **HD sound** | The local recipe builds all 135 sounds at 44.1 kHz. It adds estimated upper frequencies to 128 effects, voices and ambience. The seven music loops use only your recordings, resampled locally. |
 
-You can replace individual bitmaps with 2×, 3× or 4× PNGs and individual sounds with 44.1 kHz WAVs. Each pack is optional. Here's how to try the 20 new score and timer digits with Python 3.9 or later. Pick a new output directory outside the source tree.
+Compare tick 933 of the bus fight at [original 600×400](docs/screenshots/robin-vs-jinx.png) and [HD 1200×800](docs/screenshots/robin-vs-jinx-hd.png). Both captures use the same inputs.
 
-```bash
-python3 tools/make_hd_digits.py ../blitz-digits
-build/OpenBattleBlitz /path/to/ttbattleblitz.zip --textures ../blitz-digits
-```
+<details>
+<summary>Show the 2× picture and replacement digits</summary>
 
-On Windows, use `py tools\make_hd_digits.py ..\blitz-digits` and `OpenBattleBlitz.exe ttbattleblitz.zip --textures ..\blitz-digits` from the extracted player directory. Add `--sounds DIR` to load your WAV pack. Use **F4** to switch sounds mid-fight. See the [pack guide](docs/enhancements.md) for file formats, controls and verification. The game archive stays unchanged.
+<a href="docs/screenshots/robin-vs-jinx-hd.png"><img src="docs/screenshots/robin-vs-jinx-hd.png" alt="Robin and Jinx at tick 933 with the Ink 2× filter and new score and timer digits"></a>
+
+</details>
+
+Use **F3** to compare the picture in play. **F4** switches between the original and enhanced sound without restarting the current voice. The hotkeys change only the current session. With no texture pack, **F3** previews the Ink filter alone.
+
+Setup needs no network connection, Python, GPU model or additional download. Custom 2×, 3× and 4× PNGs and 44.1 kHz WAV packs work too. See [pack formats and examples](docs/enhancements.md) and [how the recipe works](docs/setup.md#how-the-recipe-works).
 
 ## Build from source
 
-Use a C++20 compiler, GNU Make and Python 3.9 or later for the verifier tests. On Linux or WSL, install MinGW-w64 for Windows targets and SDL2 2.0.18 or newer development headers with pkg-config for the Linux player. These examples use a separate build directory with no spaces. Without `BUILD_DIR`, Make writes to `build/`.
+Use GCC with C++20, GNU Make and Python 3.9 or later for the tests. Linux needs SDL2 2.0.18 or newer, GTK 3 and pkg-config. For Windows builds from Linux or WSL, use the POSIX threads variant of MinGW-w64. On Ubuntu, install `g++ make python3 pkg-config libsdl2-dev libgtk-3-dev g++-mingw-w64-x86-64-posix`.
+
+These examples use a separate build directory with no spaces. Without `BUILD_DIR`, Make writes to `build/`.
 
 ```bash
 OUT=$(mktemp -d)
+export WIN_CXX=x86_64-w64-mingw32-g++-posix
 make -j2 BUILD_DIR="$OUT" "$OUT/bb_headless" "$OUT/bb_recomp" test
 make -j2 BUILD_DIR="$OUT" linux
 make -j2 BUILD_DIR="$OUT" win64
+python3 tools/package.py "$OUT" "$OUT/dist"
 ```
 
-The Windows target builds the player, headless runner and recompiler. You can build the optional static runners for both platforms and the Windows static player with your local data.
+The combined build puts both players, `bb_setup`, the recipe, headless runners and recompilers in `$OUT`. The packaging step creates fresh Windows and Linux archives in `$OUT/dist`. You can build the optional static runners for both platforms and the Windows static player with your local data.
 
 ```bash
 GAME_ZIP=/path/to/ttbattleblitz.zip
@@ -97,6 +114,7 @@ The controlled recordings supply the clock and inputs and disable original-playe
 |---|---|
 | `src/extract/` | ZIP and directory input, RIFX and Afterburner chunks, palettes, cast members, scores and scripts |
 | `src/runtime/` | Lingo values, VM and dispatch, score and sprite lifetimes, 600×400 software stage, optional display layers and eight-channel audio mixer |
+| `src/setup/` and `recipes/` | First-run windows, local installer, scoreboard geometry and original-dependent audio recipe |
 | `src/recomp/` | Lingo-to-C++ code generation and game file identity check |
 | `src/platform/` | Win32 and SDL2 frontends, strict scenario parsing, deterministic headless playback and trace export |
 | `src/third_party/` | Image, audio and JSON readers. See `NOTICE` for versions, local changes and attribution |
@@ -106,4 +124,4 @@ The controlled recordings supply the clock and inputs and disable original-playe
 
 OpenBattleBlitz is licensed under the **Apache License, Version 2.0** (`LICENSE`), subject to the **OpenBattleBlitz AI Attribution Addendum** (`LICENSE-ADDENDUM.md`) and attribution notices in `NOTICE`.
 
-*Teen Titans: Battle Blitz* was developed by *This Is Pop* for Cartoon Network (2003). *Teen Titans* and all related characters and elements are trademarks of and copyright DC Comics and Cartoon Network / Warner Bros. Discovery. Macromedia Director and Shockwave are trademarks of Adobe Inc. This independent clean-room preservation project has no affiliation with or endorsement from those parties. The screenshots depict the original game and remain subject to their owners’ rights. The runtime ships without game files.
+*Teen Titans: Battle Blitz* was developed by *This Is Pop* for Cartoon Network (2003). *Teen Titans* and all related characters and elements are trademarks of and copyright DC Comics and Cartoon Network / Warner Bros. Discovery. Macromedia Director and Shockwave are trademarks of Adobe Inc. This independent clean-room preservation project has no affiliation with or endorsement from those parties. The gameplay screenshots depict the original game and remain subject to their owners’ rights. The runtime ships without game files.

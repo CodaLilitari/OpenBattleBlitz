@@ -1,10 +1,10 @@
 # Optional graphics and sound
 
-Start the player normally to use the original picture and sound. **F3** switches to a 1200×800 view called **Ink 2×**. It follows diagonal edges across the finished frame, while keeping flat colors and straight lines sharp. **F2** switches the last scaling step between sharp and smooth. Try a window with a 1200×800 image area to see a 2× pack at its native size.
+Use [first-run setup](setup.md) to choose a default picture and sound. Both settings start off. For a direct launch without a texture pack, **F3** switches to a 1200×800 view called **Ink 2×**. It follows diagonal edges across the finished frame, while keeping flat colors and straight lines sharp. **F2** switches the last scaling step between sharp and smooth. Try a window with a 1200×800 image area to see a 2× pack at its native size.
 
 | Option | Result |
 |---|---|
-| `--hd` | Start with Ink 2×. No files needed. |
+| `--hd` | Start with Ink 2×. Only the game files are required. |
 | `--textures DIR` | Start with the PNG pack in `DIR`. F3 switches between the pack and the original stage. |
 | `--sounds DIR` | Start with the WAV pack in `DIR`. F4 switches between packed and original samples. F5 mutes both. |
 
@@ -12,23 +12,25 @@ Use the options together or separately. The window title shows the current setti
 
 ## Try the score and timer pack
 
-These 20 numerals come from geometry in `tools/make_hd_digits.py`. The generator uses only the Python 3.9+ standard library and writes to a new folder. Choose a location outside the checkout. The default is 2×. Add `--scale 3` or `--scale 4` to try the other sizes.
+Setup can build this pack automatically. For a separate copy, use `bb_setup digits` with your original ZIP, `game.dcr` or folder. It verifies the game, reads each cast member's name and dimensions and draws the numerals using the geometry in `src/setup/picture_recipe.cpp`. Choose a new destination outside the checkout. The last argument selects 2×, 3× or 4×. Omitting it gives 2×.
 
-From a Windows player directory in Command Prompt, run
+From the Windows player directory in Command Prompt, run
 
 ```bat
-py tools\make_hd_digits.py ..\blitz-digits
+bb_setup.exe digits ttbattleblitz.zip ..\blitz-digits 2
 bb_headless.exe ttbattleblitz.zip --check-data --require-reference --textures ..\blitz-digits
 OpenBattleBlitz.exe ttbattleblitz.zip --textures ..\blitz-digits
 ```
 
-From the repository on Linux, set `B` to your build directory and `GAME_ZIP` to the package path. Then run
+On Linux, set `B` to your build directory and `GAME_ZIP` to the package path. Then run
 
 ```bash
-python3 tools/make_hd_digits.py ../blitz-digits
+"$B/bb_setup" digits "$GAME_ZIP" ../blitz-digits 2
 "$B/bb_headless" "$GAME_ZIP" --check-data --require-reference --textures ../blitz-digits
 "$B/OpenBattleBlitz" "$GAME_ZIP" --textures ../blitz-digits
 ```
+
+The previous Python entry point now delegates to the native tool. Use `python3 tools/make_hd_digits.py ../blitz-digits --source "$GAME_ZIP" --tool "$B/bb_setup"`.
 
 Start a fight to see the new digits. Other artwork still comes from your package. The runtime can replace individual cast bitmaps, including frames of a film loop. It does not synthesize new animation frames or change any moves.
 
@@ -71,7 +73,7 @@ The frame count already accounts for the playable loop boundary. Keep leading si
 
 When a replacement overlaps other voices, their sum can clip even if each file has headroom. In the enhanced mix, the player previews 64 output frames of the current voices on temporary cursors. It briefly reduces peaks above 28,000 in the 16-bit mix and smoothly restores gain. The 1.37 dB margin leaves room for peaks between samples. Playback timing stays the same. An isolated replacement plays at the selected channel volume. F4 fades out this protection as it restores the original mix. This is a sample peak limit. Reconstructed peaks can still depend on the material and the output device.
 
-Keep packs made from the original game private. The player distribution includes the digit generator. It contains no extracted sounds, trained models or game data.
+Keep packs made from the original game private. The player package includes a scoreboard generator and a [source-dependent audio recipe](setup.md#how-the-recipe-works). It leaves the extracted game, finished sounds and model weights out.
 
 ## Check a pack
 

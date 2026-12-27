@@ -1218,7 +1218,7 @@ namespace {
 
 // File identities from the supported package. Packaging, paths and case may
 // differ. These identifiers are for reproducibility, not authentication.
-constexpr struct { const char* name; const char* sha1; } requiredFiles[] = {
+constexpr OriginalFile requiredFiles[] = {
     {"char_beastboy.cct",    "ec75749571ba7e6ae911542441c402fc2a770ce1"},
     {"char_cinderblock.cct", "2a9d48787770729ccc4f67bd08171fa4e4a9b194"},
     {"char_cyborg.cct",      "d43111cb7d9206116ac202f084f88cda9a1ffb9a"},
@@ -1262,6 +1262,8 @@ bool identifyData(const ZipArchive& pkg, GameData& out, std::string& error) {
     return true;
 }
 } // namespace
+
+std::span<const OriginalFile> originalFiles() { return requiredFiles; }
 
 bool loadGameData(const ZipArchive& pkg, GameData& out, std::string& error) {
     error.clear();

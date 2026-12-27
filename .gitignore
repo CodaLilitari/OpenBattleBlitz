@@ -14,6 +14,8 @@
 *.aif
 *.aiff
 build/
+__pycache__/
+release-out/
 dist/
 local/
 extracted/

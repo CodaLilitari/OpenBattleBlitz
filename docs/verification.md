@@ -93,7 +93,7 @@ python3 -B tools/verify_replay.py "$REPORT/chain.json" --expect tests/replays.js
 
 ## README screenshots
 
-The README shows four unmodified 600×400 stage frames from the Windows bytecode runner. Each decoded RGB image matched the SHA-256 recorded for its tick by the instrumented Windows Projector. The hashes below cover packed RGB bytes in row order, top to bottom. Window decorations, the OS pointer, scaling and PNG compression are outside this comparison.
+The gallery at the top of the README shows four unmodified 600×400 stage frames from the Windows bytecode runner. Each decoded RGB image matched the SHA-256 recorded for its tick by the instrumented Windows Projector. The hashes below cover packed RGB bytes in row order, top to bottom. Window decorations, the OS pointer, scaling and PNG compression are outside this comparison.
 
 | Stage capture | Recording | Tick | Original RGB SHA-256 |
 |---|---|---:|---|
@@ -125,9 +125,17 @@ We also ran all 30 inputs on Linux with an instrumented bytecode runner. A local
 
 ### Optional picture and audio
 
-The [pack guide](enhancements.md) explains the file formats and how to repeat the checks. `make test` includes synthetic PNG and WAV fixtures, switches during a loop, overlap, clipping, original hit masks, and a data-free check of the digit generator at all three scales. For a real recording, compare the stage trace with and without packs. Compare a separate `--dump` from the same tick to inspect the final enhanced picture.
+The [pack guide](enhancements.md) explains the file formats and how to repeat the checks. `make test` includes synthetic PNG and WAV fixtures, switches during a loop, overlap, clipping, original hit masks, and a data-free check of the sound recipe and installer. The [private setup test](setup.md#verification) checks all three digit scales against your own source. For a real recording, compare the stage trace with and without packs. Compare a separate `--dump` from the same tick to inspect the final enhanced picture.
 
 For an installed sound pack, run `bb_audio_tests <package> <sound-directory>`. This checks original playback, the selected replacements and their end times, including mute and resume on loops. Run `bb_headless` with `--mix-audio` or `--sounds <sound-directory>` to exercise the mixer over a replay. The output hash covers the samples from this player before the audio device.
+
+### First-run setup and the enhanced picture
+
+On Windows and Linux, the [private installer test](setup.md#verification) checks the generated packs by content. For tick 933 of `win_robin_vs_jinx`, the Linux bytecode player used the installed originals and both recipe-built packs. Its [1200×800 output](screenshots/robin-vs-jinx-hd.png) matched the earlier private HD render byte for byte. The decoded RGB SHA-256 is `575cc4b419cf0fc1b81adb44bfec4c172c018e7386157a3c6c13ab894e930b21`. Compare it to the [original stage at that tick](screenshots/robin-vs-jinx.png). The higher-resolution image is an optional presentation of this port. The original Projector comparison remains at 600×400.
+
+With both generated packs selected, Windows and Linux bytecode and static runners each passed all 30 recordings. The four fields measured by the controlled Projector matched for 81,412 ticks per build. The 274 gameplay checkpoints passed separately. All 30 in-memory mixer receipts per build matched the earlier HD pack runs. The original-player traces did not supply mixed audio.
+
+The [setup screenshot](screenshots/setup.png) shows the Linux GTK window with an example path and both optional switches enabled. On a fresh installation the switches start off.
 
 ## Sound loop checks
 

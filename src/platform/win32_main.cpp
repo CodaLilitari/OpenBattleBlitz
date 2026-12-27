@@ -27,6 +27,7 @@
 #include "../extract/zip_reader.hpp"
 #include "../runtime/director_engine.hpp"
 #include "../runtime/enhancements.hpp"
+#include "../setup/launcher.hpp"
 #include "input_time.hpp"
 #include "live_input.hpp"
 #include "win32_gamepad.hpp"
@@ -120,15 +121,16 @@ std::string exeDir() {
     return utf16ToUtf8(p.parent_path().wstring());
 }
 
-std::string configPath() {
+std::filesystem::path configPath(bool write = false) {
+    if (auto p = _wgetenv(L"OBB_HOME"); p && *p) return std::filesystem::path(p) / L"config.ini";
     wchar_t appData[MAX_PATH]{};
     if (SUCCEEDED(SHGetFolderPathW(nullptr, CSIDL_LOCAL_APPDATA, nullptr, 0, appData))) {
         std::filesystem::path dir = std::filesystem::path(appData) / L"OpenBattleBlitz";
         std::error_code ec;
-        std::filesystem::create_directories(dir, ec);
-        return utf16ToUtf8((dir / L"config.ini").wstring());
+        if (write) std::filesystem::create_directories(dir, ec);
+        return dir / L"config.ini";
     }
-    return exeDir() + "\\OpenBattleBlitz.ini";
+    return bb::nativePath(exeDir()) / L"OpenBattleBlitz.ini";
 }
 
 std::string readSavedDataPath() {
@@ -145,7 +147,7 @@ std::string readSavedDataPath() {
 }
 
 void saveDataPath(const std::string& path) {
-    std::ofstream f(configPath());
+    std::ofstream f(configPath(true));
     if (f) f << "data=" << path << "\n";
 }
 
@@ -301,6 +303,7 @@ struct AppState {
     HWND hwnd = nullptr;
 
     bb::EnhancementOptions options;
+    bool rememberSource = false;
     bool packError = false;
     bool sharpPixels = true;
     bool fullscreen = false;
@@ -460,7 +463,7 @@ struct AppState {
         });
         if (!audioOut.start(&engine->audio())) engine->audio().setVirtualClock(true, 0.0);
         engine->startMovie();
-        saveDataPath(path);
+        if (rememberSource) saveDataPath(path);
         updateTitle();
         return true;
     }
@@ -614,26 +617,14 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int nCmdShow) {
         LocalFree(argv);
     }
     std::string why;
-    if (!bb::playerArguments(args,dataPath,app.options,why)) {
-        MessageBoxW(nullptr, utf8ToUtf16(why).c_str(), L"OpenBattleBlitz arguments", MB_OK | MB_ICONERROR);
+    auto action = bb::setup::preparePlayer(args,dataPath,app.options,why,autoFindDataPath);
+    if (action != bb::setup::Action::Play) {
+        if (action == bb::setup::Action::Error)
+            MessageBoxW(nullptr, utf8ToUtf16(why).c_str(), L"OpenBattleBlitz", MB_OK | MB_ICONERROR);
         timeEndPeriod(1);
-        return 1;
+        return action == bb::setup::Action::Cancel ? 0 : 1;
     }
-
-    if (dataPath.empty()) dataPath = autoFindDataPath();
-    if (dataPath.empty()) {
-        MessageBoxW(nullptr,
-                    L"OpenBattleBlitz requires your own copy of Teen Titans: Battle Blitz "
-                    L"(ttbattleblitz.zip or an extracted folder containing game.dcr).\n\n"
-                    L"Click OK to select ttbattleblitz.zip or game.dcr.",
-                    L"OpenBattleBlitz — Select Game Data",
-                    MB_OK | MB_ICONINFORMATION);
-        dataPath = browseForGameData(nullptr);
-        if (dataPath.empty()) {
-            timeEndPeriod(1);
-            return 0;
-        }
-    }
+    app.rememberSource = !args.empty() && args.front() != "--setup";
 
     WNDCLASSEXW wc{};
     wc.cbSize = sizeof(wc);

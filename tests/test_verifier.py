@@ -59,7 +59,15 @@ class ProjectMetadataTest(unittest.TestCase):
 
         Gallery().feed((root / "README.md").read_text(encoding="utf-8"))
         files = {p.relative_to(root).as_posix() for p in (root / "docs/screenshots").glob("*.png")}
-        self.assertTrue(files)
+        dimensions = {
+            "title.png": (600, 400),
+            "selection.png": (600, 400),
+            "robin-vs-jinx.png": (600, 400),
+            "raven-summon.png": (600, 400),
+            "setup.png": (800, 552),
+            "robin-vs-jinx-hd.png": (1200, 800),
+        }
+        self.assertEqual(files, {"docs/screenshots/" + name for name in dimensions})
         self.assertEqual(set(images), files)
         guide = (root / "docs/verification.md").read_text(encoding="utf-8")
         for path, alt in images.items():
@@ -70,7 +78,7 @@ class ProjectMetadataTest(unittest.TestCase):
                     header = f.read(24)
                 self.assertEqual(header[:8], b"\x89PNG\r\n\x1a\n")
                 self.assertEqual(header[12:16], b"IHDR")
-                self.assertEqual(struct.unpack(">II", header[16:]), (600, 400))
+                self.assertEqual(struct.unpack(">II", header[16:]), dimensions[Path(path).name])
 
 
 class VerifierTest(unittest.TestCase):

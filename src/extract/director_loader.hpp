@@ -2,6 +2,7 @@
 #include <cstdint>
 #include <map>
 #include <memory>
+#include <span>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -267,6 +268,10 @@ struct GameData {
     int findScriptByName(const std::string& name) const;
     int findScriptByCastMember(int castLib, int member) const;
 };
+
+// Immutable file list used for reference identification and first-run setup.
+struct OriginalFile { const char* name; const char* sha1; };
+std::span<const OriginalFile> originalFiles();
 
 bool loadGameData(const ZipArchive& pkg, GameData& out, std::string& error);
 
