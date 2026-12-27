@@ -31,8 +31,8 @@ Additional third-party material:
   Director RNG test values and replay scenario references from Kody Thach
   (2026, MIT, tests/reference/LICENSE.txt). Gameplay checkpoints recorded
   against the pinned browser port. Whole-run digests measured locally with
-  the original Projector using Kody Thach’s verification harness. No game
-  scripts or media are included.
+  the original Projector using Kody Thach’s verification harness. The replay
+  fixtures contain inputs and numerical observations.
 
 Open-source references for Director internals and verification:
 
@@ -48,6 +48,7 @@ Teen Titans: Battle Blitz was developed by This Is Pop for Cartoon Network
 and copyright DC Comics and Cartoon Network / Warner Bros. Discovery. Macromedia
 Director and Shockwave are trademarks of Adobe Inc. This project is not
 affiliated with or endorsed by This Is Pop, Cartoon Network, DC Comics, Warner
-Bros. Discovery, or Adobe. The README screenshots depict the original game and remain
-subject to their respective owners' rights. No game files or recompiled game
-scripts are included. All trademarks belong to their respective owners.
+Bros. Discovery, or Adobe. The four README screenshots show the native player
+running the original game and remain subject to their respective owners' rights.
+No game files or recompiled game scripts are included. All trademarks belong
+to their respective owners.

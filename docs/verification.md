@@ -119,6 +119,10 @@ Run these from the repository root with the same recordings and package used abo
 
 The local verification used four additional controlled recordings outside the pinned manifest. Repeating the Robin and chain 2 recordings with seeds 20261226 and 37 changed both endings. Replacing Resume with P resumed on tick 1,282. Moving 55 key releases to the press tick exercised 21 ms taps. All four native paths matched the original score frame, virtual clock, RNG state and stage hashes on the 13,078 additional ticks. Simulated input tests exercise the native controls separately. Those simulations cannot establish hardware response time or how the game feels to play.
 
+### Does sound playback change the replay?
+
+We also ran all 30 inputs on Linux with an instrumented bytecode runner. A local observer replaced the silent clock with the native mixer and mixed 1,470 stereo frames after each tick. For every tick, it took the SHA-256 of the 600×400 stage as packed RGB in row order. We supplied the observer only with the game and inputs. After each run, all **81,412** hashes matched the corresponding original-player RGB digests, and the 274 standard gameplay checkpoints passed. This checks game behavior with the mixer active. It cannot compare the complete sound mix or reproduce hardware scheduling.
+
 ## Sound loop checks
 
 Sound is disabled in the controlled Projector replays. For a separate measurement we ran the unmodified Windows Projector from the reference package under Wine on a private virtual display, with a paced 44,100 Hz stereo output. No game clock, random state or game outcomes were supplied to that player. A calibration pulse train checked output pacing. The measurement concerns **repeat periods**. It does not establish the timing of every effect or the sound heard at a speaker.
