@@ -86,6 +86,62 @@ int main(int argc, char** argv) {
         return 0;
     }
     assert(argc==2);
+    // At long range the solo camera follows P1. Two humans must be able to
+    // see both fighters, including after knockback or retreat on either side.
+    {
+        Fight f(game,{Blackfire,Terra,9,false,12345});
+        if (!f.ready()) return 9;
+        for (int t=1; t<=495; ++t) {
+            f.advance(t>=110 && (t-110)%120==0 ? Power : 0, t==110 ? Power : 0);
+            if (f.state().phase!=2) continue;
+            for (const auto& side : f.state().side) {
+                const auto& ch=f.stage().sprite(side.channel);
+                if (!ch.isPresent() || !ch.visible || ch.locH<0 || ch.locH>=600) {
+                    std::cerr<<"Offscreen after hit at tick "<<t<<" x="<<ch.locH<<"\n";
+                    return 9;
+                }
+            }
+        }
+        if (f.state().side[0].hp>=1000 || f.state().side[1].hp>600) return 9;
+    }
+    for (int arena=6; arena<=10; ++arena) {
+        Fight f(game,{1,6,arena});
+        if (!f.ready()) return 9;
+        for (int t=1; t<=210; ++t) {
+            f.advance(Left,Right);
+            if (f.state().phase!=2) continue;
+            for (const auto& side : f.state().side) {
+                int x=f.stage().sprite(side.channel).locH;
+                if (x<48 || x>552) {
+                    std::cerr<<"Retreat left the shared view in arena "<<arena
+                             <<" at tick "<<t<<" x="<<x<<"\n";
+                    return 9;
+                }
+            }
+        }
+        if (f.state().side[0].x>-200 || f.state().side[1].x<200) return 9;
+    }
+    // CPU pursuit and recoil can open the gap faster than ordinary walking.
+    // A player retreating from Cyborg lost sight of him for a frame.
+    {
+        Fight f(game,{5,3,9,true,12349});
+        if (!f.ready()) return 9;
+        bool wide=false;
+        for (int t=0; t<245; ++t) {
+            const auto& side=f.state().side;
+            f.advance(side[0].x<side[1].x ? Left : Right,0);
+            if (f.state().phase!=2) continue;
+            if (std::abs(side[0].x-side[1].x)>425) wide=true;
+            for (const auto& actor : side) {
+                int x=f.stage().sprite(actor.channel).locH;
+                if (x<0 || x>=600) {
+                    std::cerr<<"Offscreen in VS CPU at tick "<<f.state().tick<<" x="<<x<<"\n";
+                    return 9;
+                }
+            }
+        }
+        if (!wide) return 9;
+    }
     // A weak hit interrupts Gizmo's takeoff before his feet leave the floor.
     // Follow the failed attempt through the next AI decision. An air landing
     // from ground level used to put him 40 pixels below the stage by tick 351.

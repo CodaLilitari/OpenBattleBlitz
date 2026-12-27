@@ -39,6 +39,29 @@ class EditionTest(unittest.TestCase):
             with patch.dict(edition.MOVIES, {(4, item["cdx_sha1"]): "wrong-size"}):
                 self.assertIsNone(edition.inspect(None, movie)["files"][0]["archive_match"])
 
+    def test_truncated_capture_is_not_a_build(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            movie = Path(tmp) / "game.dcr"
+            movie.write_bytes(b"abc")
+            part = "VGMT4NSHA2AWVOR6EVYXQUGCNSONBWE5"
+            full = "QH7IX7UHK5WD5SZCIJXY4V4EOOBJC6WP"
+            capture = "20071013164905"
+            with patch.dict(edition.ENGLISH_FRAGMENTS, {(3, part): capture}, clear=True), \
+                    patch.dict(edition.MOVIES, {(4, full): "en"}, clear=True):
+                fragment = edition.inspect(None, movie)["files"][0]
+                self.assertIsNone(fragment["archive_match"])
+                self.assertEqual(fragment["incomplete_capture"], capture)
+                movie.write_bytes(b"abcd")
+                complete = edition.inspect(None, movie)["files"][0]
+                self.assertEqual(complete["archive_match"], "en")
+                self.assertNotIn("incomplete_capture", complete)
+                self.assertEqual(complete["matching_prefixes"],
+                                 [{"capture": capture, "bytes": 3, "cdx_sha1": part}])
+                movie.write_bytes(b"abd")
+                unknown = edition.inspect(None, movie)["files"][0]
+                self.assertNotIn("incomplete_capture", unknown)
+                self.assertNotIn("matching_prefixes", unknown)
+
     def test_rename_repack_and_changed_cast(self):
         a = metadata([("game.dcr", "1"), ("raven.cct", "2"), ("spark.cct", "3")],
                      {"handlers": 10, "select_figures": 5, "content_sha1": "different"})

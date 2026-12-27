@@ -79,6 +79,8 @@ private:
     LVal globals_, screen_, bodies_[2];
     FightState state_;
     int ending_ = 0, defense_[2]{}, roundWinner_ = -1;
+    double left_=0, right_=0, panMin_=0, panMax_=0;
+    void frameDuel();
     void queue(int seat, const char* move);
     void technique(int seat);
     LVal prop(const LVal& target, const std::string& name) { return vm_.getObjProp(target, name); }

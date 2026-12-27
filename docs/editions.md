@@ -33,8 +33,24 @@ The rows combine the archived page's embed name, the [US](https://web.archive.or
 
 * **Same English movie across sites.** The US digest also appears on [Pop & Co.](https://web.archive.org/cdx/search/cdx?url=popandco.com/archive/titans/battleblitz.dcr&output=json&filter=statuscode:200) on 7 August 2004 and [This Is Pop](https://web.archive.org/cdx/search/cdx?url=thisispop.com/archive/titans/battleblitz.dcr&output=json&filter=statuscode:200) on 18 May 2015. Their servers report different modification dates. The digest and byte count agree with the local `game.dcr` in each case. On 20 January 2017, [This Is Pop's directory](https://web.archive.org/cdx/search/cdx?url=thisispop.com/archive/titans/%2A&output=json&filter=statuscode:200) also yielded the same eleven `empty_*.cct` digests as the local package. Those are placeholders. A complete set of playable casts cannot be inferred from them. [The ZIP's catalog record](https://archive.org/metadata/ttbattleblitz) lists the same 12,624,384 bytes and SHA-1 as the supplied archive.
 * **Same Spanish pair across countries.** The two Mexican movie digests recur in [Argentina](https://web.archive.org/cdx/search/cdx?url=www.cartoonnetwork.com.ar/play/battle_blitz%2A&output=json&filter=statuscode:200), [Chile](https://web.archive.org/cdx/search/cdx?url=www.cartoonnetwork.cl/play/battle_blitz%2A&output=json&filter=statuscode:200) and [Venezuela](https://web.archive.org/cdx/search/cdx?url=www.cartoonnetwork.com.ve/play/battle_blitz%2A&output=json&filter=statuscode:200). Counting every domain as another build would overstate the evidence.
-* **Unresolved records.** Two US captures on 13 and 23 October 2007 have different digests and unusually short archive records. I could not establish that either contains a complete movie. I excluded both from the five above. A [separate 2023 archive entry](https://archive.org/metadata/teen-titans-battle-blitz-game) lists a 165,572-byte `internal.swf` and screenshots. It provides no Director movie to compare.
+* **Two incomplete captures.** The [US CDX index for October 2007](https://web.archive.org/cdx/search/cdx?url=www.cartoonnetwork.com/games/action/teentitans/battleblitz/battleblitz.dcr&from=200710&to=200710&output=json&filter=statuscode:200) includes two unusually short records. Each digest matches the beginning of the supplied English movie at a specific length. The 16, 21 and 29 October digests match the full movie. This strongly supports interrupted captures. I count all five October records under one English edition.
+* **Other filenames.** A [separate 2023 archive entry](https://archive.org/metadata/teen-titans-battle-blitz-game) lists a 165,572-byte `internal.swf` and screenshots. It provides no Director movie to compare. An [Italian listing](https://www.flashgames.it/battleblitz.html) points to a `game.swf` whose server reports 21,293 bytes. Its role remains unverified.
 * **Limits.** I inspected the page markup, index rows and headers for the four regional variants. I did not load their game data or establish that they work in this player. The supported install still requires the complete English file set. Differences in language, site integration and available sides can change a movie without adding a fighter.
+
+### Check the two incomplete US records
+
+| Capture (UTC) | CDX storage length | Matching English prefix in bytes | CDX digest |
+| --- | ---: | ---: | --- |
+| 2007-10-13 16:49:05 | 426,153 | 430,700 | `5FQ7V6XBJSDJLN6HYHZLL2MVVTFACP5V` |
+| 2007-10-23 19:30:48 | 198,800 | 200,020 | `PYXROZOLMU5AUE6ENA6B25TKMAJ2P4IT` |
+
+I measured the prefix lengths on the local movie and checked the digests independently with Python and OpenSSL. The comparison uses the index. A request to replay a short record can redirect to a different date. With a local copy of the full English movie, the following commands reproduce both rows and the full-file control.
+
+```sh
+for n in 430700 200020 2194924; do
+    head -c "$n" "$MOVIE" | openssl dgst -sha1 -binary | base32
+done
+```
 
 ### Identify a local copy offline
 
@@ -45,7 +61,7 @@ python3 tools/inspect_edition.py --identify "$GAME_ZIP"
 python3 tools/inspect_edition.py --identify "$GAME_ZIP" --compare "$OTHER_PACKAGE"
 ```
 
-Look at `files[].archive_match`. A match requires the byte count and CDX digest to agree. A null value on a cast or wrapper is normal. A null value on the main movie could reflect an unknown revision, a modified copy or a damaged file. The local comparison uses SHA-256. A main movie match says nothing about the presence or completeness of its external casts.
+Look at `files[].archive_match`. The full English movie also reports `matching_prefixes` for the two October records. A copy cut at either exact length with the matching digest reports `incomplete_capture` and leaves `archive_match` null. A match requires the byte count and CDX digest to agree. A null value on a cast or wrapper is normal. A null value on the main movie could reflect an unknown revision, a modified copy or a damaged file. The local comparison uses SHA-256. A main movie match says nothing about the presence or completeness of its external casts.
 
 ## What is in the supplied package
 
@@ -78,9 +94,11 @@ These are built into the supplied movie. The tests send actual key presses throu
 ## Independent projects
 
 * [kodycode's browser port](https://github.com/kodycode/tt-battle-blitz-port) translates the game into TypeScript and HTML5 Canvas. Its authors report 24 comparison scenarios. The original projector measurements and a comparison between ports should be counted separately.
-* [BigFive Studios' MSX V9968 port](https://bigfivestudios.itch.io/teen-titans-battle-blitz-msx) advertises ten fighters, five arenas, both Slade endings and local two-player Versus. This is a useful precedent for multiplayer. I have not run that build.
+* [BigFive Studios' MSX V9968 port](https://bigfivestudios.itch.io/teen-titans-battle-blitz-msx) advertises ten fighters, five arenas, both Slade endings and local two-player Versus. The project page lists v1.0 and v1.1. The [v1.1 release notes](https://bigfivestudios.itch.io/teen-titans-battle-blitz-msx/devlog/1907639/update-v11-full-tiny9968-wondertang-trinity-msx-turbo-r-fs-a1gtst-hardware-compatibility) describe additional cartridge and MSX turbo R support. I have not run either version.
 * [Battle Blitz Redux](https://mugenfreeforall.com/topic/33530-teen-titans-battle-blitz-redux/) was a M.U.G.E.N. fan project announced by TheJMan on 9 August 2017. The author showed work on Robin and proposed Red X or Blackfire. I could not verify a finished build or playable guest from that thread. The proposal is independent of the 2003 roster.
 * [none24smu's extraction tools](https://github.com/none24smu/Teen-Titans-Battle-Blitz-Recomp) describe 375 Lingo scripts and a separate Flash site hub. This is preservation tooling. The hub is separate from the Shockwave fighting game.
+
+A [Japanese browser listing](https://online.bestfreegame.com/playgame-49.php) embeds a [YaksGames frame](https://yaksgames.com/iframe/teen-titans-battle-blitz/G99022ACF4) that points to `one-on-one/uk/oneonone-281218-en/index.html`. The title on the listing is insufficient evidence of another Battle Blitz port.
 
 [DirPlayer's compatibility report](https://github.com/igorlira/dirplayer-rs/issues/257) uses the same Flashpoint identifier and describes a failure to pass the initial screen. It documents an attempt at running the archived game through a general purpose player. It gives no evidence of a different movie.
 

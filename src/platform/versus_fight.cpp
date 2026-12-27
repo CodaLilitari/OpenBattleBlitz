@@ -92,6 +92,15 @@ Fight::Fight(const GameData& installed, MatchConfig config)
         error_ = "COULD NOT START FIGHT";
         return;
     }
+    auto scene=prop(screen_,"scene");
+    left_=prop(scene,"sceneboundsminx").toFloat();
+    right_=prop(scene,"sceneboundsmaxx").toFloat();
+    panMin_=prop(scene,"viewcenterminx").toFloat();
+    panMax_=prop(scene,"viewcentermaxx").toFloat();
+    if (!(right_>left_ && panMax_>=panMin_)) {
+        error_ = "INVALID ARENA BOUNDS";
+        return;
+    }
     if (!config.cpu) {
         auto manager = prop(main, "keyMgr");
         auto monitor = prop(manager, "monitorlist");
@@ -226,12 +235,8 @@ void Fight::technique(int seat) {
     const auto& body=bodies_[seat];
     const auto& target=bodies_[1-seat];
     auto relocate=[&](double x) {
-        auto scene=prop(screen_,"scene");
-        double lo=prop(scene,"sceneboundsminx").toFloat();
-        double hi=prop(scene,"sceneboundsmaxx").toFloat();
-        if (!(hi>lo)) return;
-        if (c.id==RedX && (x<lo || x>hi)) x=foe.x-c.facing*56;
-        vm_.callObj("setPosX",{body,LVal::makeFloat(std::clamp(x,lo,hi))},false);
+        if (c.id==RedX && (x<left_ || x>right_)) x=foe.x-c.facing*56;
+        vm_.callObj("setPosX",{body,LVal::makeFloat(std::clamp(x,left_,right_))},false);
         vm_.callObj("updateFacingDir",{body},false);
         vm_.callObj("updateBoundingBoxes",{body},false);
     };
@@ -281,12 +286,36 @@ void Fight::technique(int seat) {
     } else if (c.fx>9) c.fx=0;
 }
 
+void Fight::frameDuel() {
+    // In solo the camera can follow P1 until P2 is offscreen. Keep
+    // movement, collision boxes and camera pan in the same world space.
+    auto a=prop(bodies_[0],"pos").pt, b=prop(bodies_[1],"pos").pt;
+    if (!a || !b) return;
+    constexpr double width=600, reach=width/2-60; // leave room for each pose
+    const double gap=state_.phase==1 ? 0 : std::abs(a->locH-b->locH);
+    const double mid=state_.phase==1 ? 0 : std::round((a->locH+b->locH)*0.5);
+    const double center=std::clamp(mid,panMin_,panMax_);
+    // Two humans share the center. AI reads both the original arena walls
+    // and a 50-pixel screen edge when choosing moves. Let its camera track
+    // P1 within a 40-pixel safety margin and narrow the scene only when
+    // the fighters span three quarters of the stage.
+    const double pan=config_.cpu ? std::max(0.,(width-gap)*0.5-40) : 0;
+    const bool limit=!config_.cpu || gap>=width*0.75;
+    auto scene=prop(screen_,"scene");
+    auto put=[&](const char* key,double x) { vm_.setObjProp(scene,key,LVal::makeFloat(x)); };
+    put("viewcenterminx",std::clamp(mid-pan,panMin_,panMax_));
+    put("viewcentermaxx",std::clamp(mid+pan,panMin_,panMax_));
+    put("sceneboundsminx",limit ? std::max(left_,center-reach) : left_);
+    put("sceneboundsmaxx",limit ? std::min(right_,center+reach) : right_);
+}
+
 void Fight::advance(uint8_t p1, uint8_t p2) {
     if (!ready() || finished()) return;
     controls(0, p1);
     controls(1, p2);
     technique(0);
     technique(1);
+    frameDuel();
     step();
     ++state_.tick;
     observe();

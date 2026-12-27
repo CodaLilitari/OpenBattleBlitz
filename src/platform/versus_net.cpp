@@ -73,7 +73,7 @@ constexpr int SendFlags=MSG_NOSIGNAL;
 enum Control : uint32_t { OpenRoom=16, EnterRoom, Paired, Hello, Welcome, Reject, Ping, Pong };
 enum Refusal : uint32_t { Code=1, Content, Taken, Full, Version, Protocol };
 constexpr uint32_t Magic=0x4f424201; // OBB, wire revision 1
-constexpr uint32_t Rules=0x00030001;
+constexpr uint32_t Rules=0x00030002; // Shared movement limits affect simulation.
 constexpr size_t MaxPackets=128;
 using Packet=std::array<char,64>;
 uint32_t word(const Packet& p,int n) {

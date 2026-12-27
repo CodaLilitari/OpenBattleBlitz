@@ -23,6 +23,17 @@ MOVIES = {
     (2584355, "X4WOX4KLXQCEDVULBAJ2XBVC6U6HRD37"): "es-419-villains",
 }
 
+# Two abnormally short US captures match prefixes of the complete English
+# movie. Lengths below are measured on local input, not CDX record sizes.
+ENGLISH_FRAGMENTS = {
+    (430700, "5FQ7V6XBJSDJLN6HYHZLL2MVVTFACP5V"): "20071013164905",
+    (200020, "PYXROZOLMU5AUE6ENA6B25TKMAJ2P4IT"): "20071023193048",
+}
+
+
+def cdx_digest(data):
+    return base64.b32encode(hashlib.sha1(data, usedforsecurity=False).digest()).decode("ascii")
+
 
 def inputs(path):
     if path.is_dir():
@@ -55,9 +66,18 @@ def inspect(probe, path):
             raise ValueError("Please select one game folder or archive at a time")
         # CDX encodes the payload SHA-1 as uppercase base32. Keep the stronger
         # SHA-256 for local file comparisons. No network access is needed.
-        cdx = base64.b32encode(hashlib.sha1(data, usedforsecurity=False).digest()).decode("ascii")
+        cdx = cdx_digest(data)
         row = dict(file=name, sha256=hashlib.sha256(data).hexdigest(), file_bytes=len(data),
                    cdx_sha1=cdx, archive_match=MOVIES.get((len(data), cdx)))
+        fragment = ENGLISH_FRAGMENTS.get((len(data), cdx))
+        if fragment:
+            row["incomplete_capture"] = fragment
+        if row["archive_match"] == "en":
+            row["matching_prefixes"] = [
+                {"capture": date, "bytes": size, "cdx_sha1": digest}
+                for (size, digest), date in ENGLISH_FRAGMENTS.items()
+                if size < len(data) and cdx_digest(data[:size]) == digest
+            ]
         if probe is not None:
             run = subprocess.run([probe], input=data, capture_output=True, timeout=60, check=True)
             row.update(json.loads(run.stdout))

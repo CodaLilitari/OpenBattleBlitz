@@ -26,6 +26,8 @@ Each connected controller has a seat in **Local 2P**. A keyboard and controller 
 
 Android shows two sets of arrows and **Z X C** buttons in **Local 2P**. Each player gets half the screen. Your device must recognize enough simultaneous touches for both players. Tablets and controllers give you more space. In a local fight tap **II** or the timer for the pause menu. On a shared keyboard some combinations may be limited by the hardware.
 
+Both human players share a camera that follows the midpoint of the fight. At long range, the edges limit retreat and knockback so you can still see each other. VS CPU keeps the original camera's preference for the human until the other fighter approaches the edge. The solo camera is unchanged.
+
 ## Guest fighters
 
 The ten original fighters use the game's movement and attacks. The Power button triggers the move shown under each portrait. It recharges in 90 ticks. Standard button combinations still work. Campaign assists are disabled. Gold names in the picker identify four new fighters built from supplied visual references. See the [original edition inventory](editions.md) for what was actually found in the game.
