@@ -31,6 +31,80 @@ void makeWave(const fs::path& file, int frames, int rate = 44100) {
     for (int i = 0; i < frames; ++i) write(500 + i, 2);
 }
 
+void testOverlaps() {
+    // A peak crossing a block boundary overdrives the sum of two clean
+    // samples. The lead-in, tail, channel state and original path matter too.
+    auto m=std::make_shared<MemberData>();
+    m->type=MemberType::Sound;
+    m->sound=std::make_shared<SoundData>();
+    auto& s=*m->sound;
+    s.sampleRate=22050;
+    s.sampleCount=3000;
+    s.decoded=true;
+    s.pcm.assign(3000,4500);
+    s.hdPcm.assign(6000,4500);
+    for (int i=500; i<525; ++i) {
+        s.pcm[i]=i<511 ? 26000 : -26000;
+        s.hdPcm[2*i]=s.hdPcm[2*i+1]=s.pcm[i];
+    }
+    auto mix=[&](bool enabled,int voices,int chunk) {
+        AudioMixer mixer;
+        mixer.setEnhanced(enabled);
+        for (int i=1; i<=voices; ++i) mixer.play(i,m);
+        std::vector<int16_t> out(12000);
+        for (int i=0; i<6000; i+=chunk) {
+            if (!mixer.isBusy(1)) throw std::runtime_error("premature end after peak");
+            mixer.mixStereoS16(out.data()+2*i,std::min(chunk,6000-i));
+        }
+        if (mixer.isBusy(1)) throw std::runtime_error("late end after peak");
+        return out;
+    };
+    auto classic=mix(false,2,503);
+    expect(classic[1000*2]==32767 && classic[1046*2]==-32768,"classic clipping unchanged");
+    auto one=mix(true,1,1024);
+    for (int i=0; i<6000; ++i)
+        if (one[2*i]!=s.hdPcm[i] || one[2*i+1]!=one[2*i])
+            throw std::runtime_error("isolated sound changed");
+    auto two=mix(true,2,6000);
+    const auto [lo,hi]=std::minmax_element(two.begin(),two.end());
+    expect(*hi>30000 && *hi<32767 && *lo<-30000 && *lo>-32768,"HD overlap avoids saturation");
+    expect(two[900*2]==9000 && two[985*2]<9000 && two[1060*2]<9000 && two.back()==9000,
+           "short attack before peak and return to unity");
+    for (const int chunk:{1,43,503,1024,1470})
+        expect(two==mix(true,2,chunk),"output independent of callback size");
+    auto loud=mix(true,8,127);
+    const auto [min8,max8]=std::minmax_element(loud.begin(),loud.end());
+    expect(*max8<=31200 && *min8>=-31200,"bounded eight-channel mix");
+    // Switch sources partway through recovery, with one channel missing a
+    // replacement. A single source must not move ahead during the lookahead.
+    auto dry=std::make_shared<MemberData>();
+    dry->type=MemberType::Sound;
+    dry->sound=std::make_shared<SoundData>();
+    auto& original=*dry->sound;
+    original.sampleRate=s.sampleRate;
+    original.sampleCount=s.sampleCount;
+    original.decoded=true;
+    original.pcm=s.pcm;
+    AudioMixer partial;
+    partial.play(1,m);
+    partial.play(2,dry);
+    std::vector<int16_t> first(2*1093);
+    partial.mixStereoS16(first.data(),1093);
+    expect(first[1000*2]>30000 && first[1000*2]<32767,"partial pack still protects overlaps");
+    partial.setEnhanced(false);
+    std::vector<int16_t> switched(2*256);
+    partial.mixStereoS16(switched.data(),256);
+    expect(std::equal(switched.begin()+2*220,switched.end(),classic.begin()+2*(1093+220)),
+           "protection fades out with F4");
+    partial.stopAll();
+    partial.setEnhanced(true);
+    partial.play(1,m);
+    partial.mixStereoS16(switched.data(),256);
+    expect(std::equal(switched.begin(),switched.end(),one.begin()),"no stale attenuation after stopAll");
+    s.hdPcm.clear();
+    expect(classic==mix(true,2,127),"unpacked channels retain exact output");
+}
+
 void test(const fs::path& dir) {
     GameData g;
     g.contentSha1 = std::string(40, 'b');
@@ -247,6 +321,7 @@ int main(int argc,char** argv) {
     try {
         if (argc!=2 || !fs::create_directory(argv[1])) throw std::runtime_error("expected a fresh test directory");
         test(argv[1]);
+        testOverlaps();
         std::cout << "Optional enhancements: " << checks << " passed\n";
         return 0;
     } catch (const std::exception& e) {

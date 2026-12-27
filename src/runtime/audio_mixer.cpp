@@ -44,6 +44,7 @@ AudioMixer::AudioMixer() {
 void AudioMixer::reset() {
     std::lock_guard<std::mutex> lock(mutex_);
     hdWeight_ = isEnhanced() ? kSwitchFrames : 0;
+    peakCut_ = 0;
     for (int i = 0; i <= kChannels; ++i) {
         ch_[i] = Channel{};
     }
@@ -86,6 +87,7 @@ void AudioMixer::setEnhanced(bool enabled) {
             if (c.playing && c.sound && !c.sound->hdPcm.empty()) return;
     }
     hdWeight_ = enabled ? kSwitchFrames : 0;
+    peakCut_ = 0;
 }
 
 void AudioMixer::play(int channel, std::shared_ptr<MemberData> member) {
@@ -136,6 +138,7 @@ void AudioMixer::stop(int channel) {
 
 void AudioMixer::stopAll() {
     std::lock_guard<std::mutex> lock(mutex_);
+    peakCut_ = 0;
     for (int i = 1; i <= kChannels; ++i) {
         ch_[i].playing = false;
         ch_[i].member.reset();
@@ -178,6 +181,7 @@ void AudioMixer::mixStereoS16(int16_t* out, int numFrames) {
         // Still advance playback positions so sounds finish naturally while muted!
         std::lock_guard<std::mutex> lock(mutex_);
         hdWeight_ = isEnhanced() ? kSwitchFrames : 0;
+        peakCut_ = 0;
         for (int i = 1; i <= kChannels; ++i) {
             auto& c = ch_[i];
             if (!c.playing || !c.sound || c.sound->pcm.empty()) continue;
@@ -194,11 +198,21 @@ void AudioMixer::mixStereoS16(int16_t* out, int numFrames) {
 
     std::lock_guard<std::mutex> lock(mutex_);
     const int target = isEnhanced() ? kSwitchFrames : 0;
-    for (int f = 0; f < numFrames; ++f) {
-        if (hdWeight_ != target) hdWeight_ += target ? 1 : -1;
+    // Plan a short gain ramp for overlapping voices only. Looking forward on
+    // local channel copies keeps the actual sample cursor and isBusy boundary
+    // intact. No delayed audio, allocations or callback-size-dependent gain.
+    constexpr int kBlock = 512;
+    constexpr int kAhead = 64; // about 1.45 ms at 44100 Hz
+    constexpr int kCeiling = 31000;
+    constexpr int kUnity = 1 << 16;
+    struct Frame { int32_t sum; int weight; bool overlap; };
+    auto nextFrame = [target](Channel* channels, int& weight) {
+        if (weight != target) weight += target ? 1 : -1;
         int32_t acc = 0;
+        bool packed = false;
+        int voices = 0;
         for (int i = 1; i <= kChannels; ++i) {
-            auto& c = ch_[i];
+            auto& c = channels[i];
             if (!c.playing || !c.sound || c.sound->pcm.empty()) continue;
             const auto& pcm = c.sound->pcm;
             const size_t n = c.frames;
@@ -218,15 +232,16 @@ void AudioMixer::mixStereoS16(int16_t* out, int numFrames) {
             if (idx1 >= n) idx1 = c.loop ? 0 : (n - 1);
             double frac = c.samplePos - double(idx0);
             double sample = double(pcm[idx0]) + (double(pcm[idx1]) - double(pcm[idx0])) * frac;
-            // All supported pack sources are 22.05 kHz. Keep the original half-sample
-            // clock, loop, member and busy state even when switching partway through.
-            if (hdWeight_ && !c.sound->hdPcm.empty()) {
+            // Use the original half-sample clock, loop, member and busy state.
+            if (weight && !c.sound->hdPcm.empty()) {
                 const size_t frame = size_t(c.samplePos * 2);
                 if (frame < c.sound->hdPcm.size()) {
-                    double hd = c.sound->hdPcm[frame];
-                    sample = hdWeight_ == kSwitchFrames ? hd : sample + (hd-sample)*hdWeight_/kSwitchFrames;
+                    const double hd = c.sound->hdPcm[frame];
+                    sample = weight == kSwitchFrames ? hd : sample + (hd - sample) * weight / kSwitchFrames;
+                    if (c.volume) packed = true;
                 }
             }
+            if (c.volume) ++voices;
             acc += static_cast<int32_t>(sample * volumeGain[c.volume]);
 
             c.samplePos += step;
@@ -235,9 +250,56 @@ void AudioMixer::mixStereoS16(int16_t* out, int numFrames) {
                 else c.playing = false;
             }
         }
-        int16_t clamped = static_cast<int16_t>(std::clamp(acc, -32768, 32767));
-        out[size_t(f) * 2 + 0] = clamped;
-        out[size_t(f) * 2 + 1] = clamped;
+        return Frame{acc, weight, packed && voices > 1};
+    };
+
+    auto emit = [&](int index, int32_t sum) {
+        const auto s = int16_t(std::clamp(sum, -32768, 32767));
+        out[size_t(index) * 2] = out[size_t(index) * 2 + 1] = s;
+    };
+    // Unpacked audio and isolated sounds take the original direct path.
+    bool hasPack = false;
+    int voices = 0;
+    for (const auto& c : ch_) {
+        if (!c.playing || !c.volume || !c.sound) continue;
+        ++voices;
+        if (!c.sound->hdPcm.empty()) hasPack = true;
+    }
+    if (!peakCut_ && (!hasPack || voices < 2 || (!hdWeight_ && !target))) {
+        for (int i = 0; i < numFrames; ++i) emit(i, nextFrame(ch_, hdWeight_).sum);
+        return;
+    }
+
+    for (int offset = 0; offset < numFrames; ) {
+        const int count = std::min(kBlock, numFrames - offset);
+        std::array<Frame, kBlock> frames;
+        std::array<int, kBlock> cut{};
+        auto anticipate = [&](int i, const Frame& f) {
+            const int peak = std::abs(f.sum);
+            if (!f.overlap || peak <= kCeiling) return;
+            const int needed = kUnity - int(int64_t(kCeiling) * kUnity / peak);
+            for (int j = std::max(0, i - kAhead + 1); j <= std::min(i, count - 1); ++j)
+                cut[j] = std::max(cut[j], needed * (kAhead - (i - j)) / kAhead);
+        };
+        for (int i = 0; i < count; ++i) {
+            frames[i] = nextFrame(ch_, hdWeight_);
+            anticipate(i, frames[i]);
+        }
+        if (frames[count - 1].overlap) {
+            Channel preview[kChannels + 1];
+            std::copy_n(ch_, kChannels + 1, preview);
+            int weight = hdWeight_;
+            for (int i = 0; i < kAhead - 1; ++i)
+                anticipate(count + i, nextFrame(preview, weight));
+        }
+        for (int i = 0; i < count; ++i) {
+            // Smooth 11.6 ms recovery. Fade protection along with the pack
+            // so switching back to the original restores the exact signal.
+            peakCut_ = std::max(cut[i], peakCut_ - (peakCut_ + 511) / 512);
+            const int gain = kUnity - peakCut_ * frames[i].weight / kSwitchFrames;
+            emit(offset + i, int32_t(int64_t(frames[i].sum) * gain / kUnity));
+        }
+        offset += count;
     }
 }
 

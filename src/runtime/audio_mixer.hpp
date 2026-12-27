@@ -54,6 +54,7 @@ private:
     std::atomic<bool> muted_{false};
     static constexpr int kSwitchFrames = kOutputRate / 200; // about 5 ms
     int hdWeight_ = kSwitchFrames;
+    int peakCut_ = 0; // fractional reduction of the enhanced mix, Q16
     std::atomic<bool> enhanced_{true}; // only takes effect for an explicitly loaded sound pack
 };
 
