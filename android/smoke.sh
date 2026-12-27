@@ -4,9 +4,21 @@ set -euo pipefail
 [[ "$GITHUB_ACTIONS" == true && -n "$RUNNER_TEMP" && -c /dev/kvm ]]
 export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
 out="$1"
+# Keep avdmanager and the emulator on the same configuration root even
+# when the runner has its own Android user or emulator home.
+export ANDROID_USER_HOME="$RUNNER_TEMP/blitz-user"
+export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
+export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+mkdir -p "$ANDROID_AVD_HOME"
 image='system-images;android-34;default;x86_64'
 sdkmanager --install "emulator" "$image"
-echo no | avdmanager create avd --name blitz_ci --package "$image" --device pixel_5
+config="$ANDROID_AVD_HOME/blitz_ci.avd"
+avdmanager create avd --name blitz_ci --package "$image" --device pixel_5 --path "$config" <<<no
+test -s "$config/config.ini"
+if [[ ! -s "$ANDROID_AVD_HOME/blitz_ci.ini" ]]; then
+    printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-34\n' "$config" > "$ANDROID_AVD_HOME/blitz_ci.ini"
+fi
+emulator -list-avds | grep -Fx blitz_ci
 if [[ ! -w /dev/kvm ]]; then sudo setfacl -m "u:$(id -un):rw" /dev/kvm; fi
 export ANDROID_SERIAL=emulator-5554
 adb start-server
@@ -21,7 +33,12 @@ cleanup() {
     timeout 5 adb emu kill >/dev/null 2>&1 || kill "$pid" 2>/dev/null || true
 }
 trap cleanup EXIT
-timeout 140 adb wait-for-device
+for ((i=0;i<140;i++)); do
+    kill -0 "$pid"
+    if timeout 3 adb get-state 2>/dev/null | grep -qx device; then break; fi
+    sleep 1
+done
+timeout 10 adb wait-for-device
 timeout 240 bash -c 'until [[ $(adb shell getprop sys.boot_completed | tr -d "\r") == 1 ]]; do sleep 2; done'
 adb shell input keyevent 82
 adb install -t "$out/player-debug.apk"
