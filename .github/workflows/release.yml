@@ -25,15 +25,16 @@ jobs:
           sudo apt-get install -y g++ mingw-w64 libsdl2-dev pkg-config zip
       - name: Build and test
         run: |
-          make -j$(nproc) all linux test
+          make -j$(nproc) all linux test sdl-tests
       - name: Package BYOA Windows x64 release archive
         run: |
           mkdir -p release-out/OpenBattleBlitz-win64
           cp build/OpenBattleBlitz.exe build/bb_recomp.exe build/bb_headless.exe \
-             Setup-and-Play.cmd LICENSE LICENSE-ADDENDUM.md NOTICE README.md \
+             Setup-and-Play.cmd LICENSE LICENSE-ADDENDUM.md NOTICE README.md .recomp.json \
              release-out/OpenBattleBlitz-win64/
-          mkdir -p release-out/OpenBattleBlitz-win64/{docs,tests/reference,tools}
+          mkdir -p release-out/OpenBattleBlitz-win64/{docs/screenshots,tests/reference,tools}
           cp docs/verification.md release-out/OpenBattleBlitz-win64/docs/
+          cp docs/screenshots/*.png release-out/OpenBattleBlitz-win64/docs/screenshots/
           cp tests/replays.json release-out/OpenBattleBlitz-win64/tests/
           cp tests/reference/LICENSE.txt release-out/OpenBattleBlitz-win64/tests/reference/
           cp tools/run_replays.py tools/verify_replay.py release-out/OpenBattleBlitz-win64/tools/

@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
-"""Exercise the trace checker using invented, data-free fixtures."""
+"""Check project metadata, the README gallery and synthetic trace fixtures."""
 import copy
 import json
+import struct
 import subprocess
 import sys
 import tempfile
 import unittest
+from html.parser import HTMLParser
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
@@ -34,6 +36,41 @@ def expectation():
     return dict(scenarioSha1="b" * 40, inputSha1="c" * 40, seed=17, ticks=3, events=2, checks=[
         {"tick": 2, "fight.enemy.health": 10, "fight.enemy.moveState": None},
         {"tick": 3, "inFight": True, "screen": 5, "enemyID": 6, "defeatedEnemies": "0000000000"}])
+
+
+class ProjectMetadataTest(unittest.TestCase):
+    def test_tracker_identifies_the_reference_archive(self):
+        root = Path(__file__).resolve().parents[1]
+        tracker = json.loads((root / ".recomp.json").read_bytes())
+        manifest = json.loads((root / "tests/replays.json").read_bytes())
+        for key in ("game", "system", "type", "project"):
+            self.assertTrue(tracker.get(key), key)
+        self.assertEqual(tracker["original"]["sha1"], manifest["archiveSha1"])
+
+    def test_readme_gallery(self):
+        root = Path(__file__).resolve().parents[1]
+        images = {}
+
+        class Gallery(HTMLParser):
+            def handle_starttag(self, tag, attrs):
+                attrs = dict(attrs)
+                if tag == "img" and attrs.get("src", "").startswith("docs/screenshots/"):
+                    images[attrs["src"]] = attrs.get("alt", "")
+
+        Gallery().feed((root / "README.md").read_text(encoding="utf-8"))
+        files = {p.relative_to(root).as_posix() for p in (root / "docs/screenshots").glob("*.png")}
+        self.assertTrue(files)
+        self.assertEqual(set(images), files)
+        guide = (root / "docs/verification.md").read_text(encoding="utf-8")
+        for path, alt in images.items():
+            with self.subTest(image=path):
+                self.assertTrue(alt.strip())
+                self.assertIn(path.removeprefix("docs/"), guide)
+                with (root / path).open("rb") as f:
+                    header = f.read(24)
+                self.assertEqual(header[:8], b"\x89PNG\r\n\x1a\n")
+                self.assertEqual(header[12:16], b"IHDR")
+                self.assertEqual(struct.unpack(">II", header[16:]), (600, 400))
 
 
 class VerifierTest(unittest.TestCase):

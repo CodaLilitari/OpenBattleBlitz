@@ -16,12 +16,12 @@ jobs:
           sudo apt-get install -y g++ mingw-w64 libsdl2-dev pkg-config
       - name: Build Linux tools, SDL2 player, and run unit tests
         run: |
-          make -j$(nproc) build/bb_recomp build/bb_headless linux test
+          make -j$(nproc) build/bb_recomp build/bb_headless linux test sdl-tests
       - name: Cross-compile standalone Windows x64 binaries
         run: |
-          make -j$(nproc) win64
+          make -j$(nproc) win64 win64-tests
           ls -lh build/*.exe
-      - name: Upload Windows x64 build artifacts (BYOA, zero game data)
+      - name: Upload the Windows x64 player, tools and documentation
         uses: actions/upload-artifact@v4
         with:
           name: OpenBattleBlitz-win64
@@ -34,3 +34,11 @@ jobs:
             LICENSE-ADDENDUM.md
             NOTICE
             README.md
+            .recomp.json
+            docs/verification.md
+            docs/screenshots/*.png
+            tests/replays.json
+            tests/reference/LICENSE.txt
+            tools/run_replays.py
+            tools/verify_replay.py
+          include-hidden-files: true

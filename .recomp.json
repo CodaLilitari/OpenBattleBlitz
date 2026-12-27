@@ -1,0 +1,14 @@
+{
+  "$schema": "https://recomp.fyi/schema/v1.json",
+  "game": "Teen Titans: Battle Blitz",
+  "system": "PC (Windows)",
+  "type": "recomp",
+  "original": { "sha1": "b41c01eeedcef3c707decef5a52ffeff7de93dd5" },
+  "project": "OpenBattleBlitz",
+  "status": "in-progress",
+  "targets": ["Windows", "Linux"],
+  "toolchain": "bb_recomp",
+  "approach": "Static recompilation of Director Lingo bytecode to C++20, with a native runtime that also runs the original bytecode.",
+  "maintainers": [{ "name": "Andrei Kiralv", "link": "https://github.com/CodaLilitari" }],
+  "notes": "Bring your own game files. The default player runs the bytecode directly. Build locally to use the recompiled scripts. Replay checks compare game state and rendered frames with recordings from the original Windows Projector."
+}

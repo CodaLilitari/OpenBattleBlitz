@@ -87,15 +87,73 @@ python3 -B tools/verify_replay.py "$REPORT/chain.json" --expect tests/replays.js
 
 - The scenario object has an `events` array and optional `name`, `seed` (default 1) and `ticks` (default 60). Ticks start at 1. Mouse events use `move`, `down` or `up` and integer `x` and `y`. A `key` event has a recognized key name or numeric Mac key code (0 through 255), Boolean `down` and optional `subMs` from 0 through 1000/30. Omitted offsets are zero. Key transitions sort by time within each tick, retaining the recording order for ties. Unknown or duplicate fields fail.
 - `scenarioSha1` identifies the raw input. `inputSha1` identifies the decoded event sequence, effective seed and duration. `--ticks` and `--seed` are useful for diagnosis. A shortened or overridden run cannot pass a differently pinned outcome. The two hashes distinguish harmless reformatting from a changed control stream.
-- The reference archive has SHA-1 `b41c01eeedcef3c707decef5a52ffeff7de93dd5`. The 13-file identity is `3e7c90520298a32c458860a784ac9a7a9d752367`. For each [required basename](../src/extract/director_loader.cpp) in lexical order, append the lowercase filename, one space, its lowercase SHA-1 and a newline. `contentSha1` is the SHA-1 of this sequence. `--require-reference` requires the individual file identities, so unpacking or recompressing the same files is fine. These identifiers distinguish revisions.
+- The reference archive has SHA-1 `b41c01eeedcef3c707decef5a52ffeff7de93dd5`. The 13-file identity is `3e7c90520298a32c458860a784ac9a7a9d752367`. For each required basename from `src/extract/director_loader.cpp` in lexical order, append the lowercase filename, one space, its lowercase SHA-1 and a newline. `contentSha1` is the SHA-1 of this sequence. `--require-reference` requires the individual file identities, so unpacking or recompressing the same files is fine. These identifiers distinguish revisions.
 - Per tick, observe the score frame, virtual milliseconds, 32-bit RNG state, screen, fighter IDs, pause flag, selected fighter's victory count, unlock and defeat masks and whether a fight exists. In a fight also compare the round, round state, clock, wins, positions, HP, move, state, direction, move phase and pending move arguments. Mask character 1 is ID 1. `fbHash` is the legacy 64-bit FNV-1a variant with one step per 32-bit ARGB word, over the whole 600×400 framebuffer. A hash match is a compact diagnostic. It does not compare audio or the scaled window.
 - `--require-static` requires all handler identities to match the loaded data. Successful replay must dispatch compiled handlers and execute zero bytecode handlers. Registration coverage and actual dispatch are separate. The reference has 374 scripts and 1,812 registered handlers. Coverage does not mean every handler ran. `--check-data` stops before execution.
 
+## README screenshots
+
+The README shows four unmodified 600×400 stage frames from the Windows bytecode runner. Each decoded RGB image matched the SHA-256 recorded for its tick by the instrumented Windows Projector. The hashes below cover packed RGB bytes in row order, top to bottom. Window decorations, the OS pointer, scaling and PNG compression are outside this comparison.
+
+| Stage capture | Recording | Tick | Original RGB SHA-256 |
+|---|---|---:|---|
+| [The Battle Blitz title screen with both teams](screenshots/title.png) | `win_robin_vs_jinx` | 28 | `883a6828c3188bfff79ebdce78032900ec469a60b113c10dc7e341976b51a5c2` |
+| [Gizmo unlocked after Robin defeats Jinx](screenshots/selection.png) | `win_robin_vs_jinx` | 2380 | `c59657330853ce09c3659d2fe51d6402c8be159a1316250526114a42a6400122` |
+| [Robin and Jinx fighting beside a bus](screenshots/robin-vs-jinx.png) | `win_robin_vs_jinx` | 933 | `6f65690ac74ccf04b9d63621697aaf3d04079e7c1335463b2e46a58e891ddd5a` |
+| [Raven calls Robin into the fight against Jinx](screenshots/raven-summon.png) | `summons_raven` | 776 | `901601db765a939a8335ae586304b082ac8cfb1e45196f40ec5747859fab9f13` |
+
+Run these from the repository root with the same recordings and package used above. Each output filename contains the tick and score frame.
+
+```bash
+"$B/bb_headless" "$GAME_ZIP" --require-reference --scenario "$SCENARIOS/win_robin_vs_jinx.json" \
+  --dump 28,933,2380 --out "$B/robin-shots"
+"$B/bb_headless" "$GAME_ZIP" --require-reference --scenario "$SCENARIOS/summons_raven.json" \
+  --dump 776 --out "$B/raven-shots"
+```
+
 ## Testing the interactive players
 
-`make BUILD_DIR="$B" win64-tests` cross-compiles a separate console test. Run `bb_win32_tests.exe` on Windows. It checks 11 hidden window layouts with an offscreen synthetic stage, the viewport border, mouse mapping, repeat key handling for F2 and F5, and the requested wait between controller polls. It needs no game files or controller. Allowing the loop to sleep for almost a full frame can hide a press and release between two XInput samples. The shorter wait applies only while the game has focus and a pad is connected. It leaves the 30 Hz simulation rate unchanged.
+- `make BUILD_DIR="$B" win64-tests` builds a console test for Windows. Run `bb_win32_tests.exe` on Windows. It checks 11 hidden window layouts, every client pixel and mouse hit, key repeat, multi-slot XInput, lost focus, and WinMM startup and streaming errors. The gamepad and WinMM drivers are simulated. While focused, a worker samples a connected XInput device separately from rendering, with a requested interval of 4 ms. The game thread requests at most 8 ms of sleep between polls while connected. The worker uses a high-resolution waitable timer when available. OS scheduling and device updates can still hide taps shorter than the sampling gap.
+- `make BUILD_DIR="$B" sdl-tests` runs a Linux test with two virtual gamepads, covering taps, simultaneous inputs, a keyboard holding the same action, focus changes and unplugging the current pad. It skips the virtual failover test if physical joysticks are present.
+- `make BUILD_DIR="$B" test` exercises the shared tick scheduler. Events that arrive during a short stall wait for their own deadlines. When the next frame is over seven frame periods late, the schedule resumes from the current wall time. The test also checks that muted audio advances and that switching to silent timing preserves loops and the remaining duration of effects.
 
 The local verification used four additional controlled recordings outside the pinned manifest. Repeating the Robin and chain 2 recordings with seeds 20261226 and 37 changed both endings. Replacing Resume with P resumed on tick 1,282. Moving 55 key releases to the press tick exercised 21 ms taps. All four native paths matched the original score frame, virtual clock, RNG state and stage hashes on the 13,078 additional ticks. Simulated input tests exercise the native controls separately. Those simulations cannot establish hardware response time or how the game feels to play.
+
+## Sound loop checks
+
+Sound is disabled in the controlled Projector replays. For a separate measurement we ran the unmodified Windows Projector from the reference package under Wine on a private virtual display, with a paced 44,100 Hz stereo output. No game clock, random state or game outcomes were supplied to that player. A calibration pulse train checked output pacing. The measurement concerns **repeat periods**. It does not establish the timing of every effect or the sound heard at a speaker.
+
+We compared recurring windows of the player's output. For mixed fight audio, we located a decoded region from the local package at both possible output phases, then measured the distance between repeated correlation peaks. We looked for repeated intervals near the decoded duration. Short or noisy windows sometimes gave different peaks. For example, the central 90% of cast 23 member 67 repeated at 384,994 output frames three times, while shorter windows varied by up to two frames. Seven title-screen windows independently gave the same 1,412,348-frame interval.
+
+| Cast | Member | Scene | Full decoded length at 44.1 kHz | Observed repeat period in output frames |
+|---|---|---|---:|---:|
+| 8 | 50 | Gizmo fight | 250,690 | 250,664 |
+| 8 | 51 | Jinx fight | 500,036 | 500,006 |
+| 8 | 52 | Plasmus fight | 192,424 | 192,408 |
+| 8 | 53 | Mammoth fight | 162,780 | 162,774 |
+| 8 | 56 | Title | 1,412,376 | 1,412,348 |
+| 19 | 132 | Jinx fight | 376,954 | 376,924 |
+| 20 | 166 | Gizmo fight | 477,474 | 477,472 |
+| 21 | 123 | Mammoth fight | 264,718 | 264,688 |
+| 22 | 82 | Cinderblock fight | 329,772 | 329,736 |
+| 23 | 67 | Plasmus fight | 385,024 | 384,994 |
+
+The mixer uses a model inferred from these intervals. Truncate the header duration to whole milliseconds, round to the nearest output frame and finish the current source sample. The model applies to loops only. It predicts the observations for the supplied 22,050 Hz regions. The original player's internal implementation remains unknown.
+
+To test the native mixer in memory, use the same reference package as for the replays. These commands never open a sound device or save decoded audio.
+
+```bash
+make BUILD_DIR="$B" GAME_ZIP="$GAME_ZIP" audio-tests
+make BUILD_DIR="$B" win64-audio-tests
+```
+
+On Windows run `bb_audio_tests.exe path\to\ttbattleblitz.zip`. Both versions check the decoded lengths of 135 sounds and scan for one exact lag across both channels of each loop, including mute and resume across a loop boundary. The ten observed periods are test fixtures in `tests/test_audio.cpp`. The four rows with zero in `projectorFramesOrZero` have no independent period measurement. Those rows test repeatability and mute behavior only. The earlier mixer produced the full decoded lengths for all ten measured loops.
+
+### Volume and fades
+
+The unmodified player also exposed DirectSound volume calls through Wine’s audio diagnostics. Three independent sessions each produced the same two fades. We compared all 24 and 30 steps, in order, with the settings requested by the native scripts. All 162 observations matched a whole-decibel conversion. Script values 179, 153 and 127 correspond to −4, −5 and −7 dB.
+
+The native mixer keeps the script value for reads. It treats zero as silent and for values 1 through 255 uses `floor(20 * log10(value / 255))` dB. The synthetic tests use signed samples to catch incorrect gain on either channel. A separate local sweep of all 256 values agreed between the native platforms. Only the levels exercised by the original sessions have direct evidence. These tests cover volume requests and gain, leaving the full resampler, speaker response and perceived latency open.
 
 ## Regression cases
 
@@ -108,4 +166,4 @@ The local verification used four additional controlled recordings outside the pi
 | `menus_misc` | A click resumes play at 1,284. Leaving via the menu and Esc returns to selection at 1,565 and 2,101. |
 | `summons_robin` and `walk_cross` | The enemy's queued move argument is 4 at 775 and 930 respectively. Unlinked casts must not influence collision checks. |
 
-These controlled tests cover the listed inputs. The Projector clock is supplied by the harness. Original-player audio, real-time scheduling, physical input, window scaling and long sessions require separate evidence. Preserve failure traces and their inputs. Update expectations only from an identified independent source.
+These controlled tests cover the listed inputs. The Projector clock is supplied by the harness. The separate audio and simulated input checks above have narrower scope. They leave physical devices, display timing, the full audio mix and long sessions open. Preserve failure traces and their inputs. Update expectations only from an identified independent source.

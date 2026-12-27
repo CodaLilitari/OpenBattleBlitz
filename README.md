@@ -1,20 +1,31 @@
 # OpenBattleBlitz
 
-OpenBattleBlitz runs the original *Teen Titans: Battle Blitz* (This Is Pop / Cartoon Network, 2003) package in a native C++20 Director 8 runtime. Windows x64 uses GDI, WinMM and XInput. Linux uses SDL2. The normal players execute the Lingo bytecode in your copy of the game. You can also compile the scripts locally for ahead-of-time execution.
+Play *Teen Titans: Battle Blitz* on Windows x64 or Linux using your own copy of the 2003 game. OpenBattleBlitz runs the original Lingo bytecode in a native C++20 Director 8 runtime. You can also compile the scripts ahead of time with `bb_recomp`.
 
-**Bring your own game files.** This project includes the runtime and verification tools. Game data, artwork, audio, external casts and generated game scripts stay local.
+<p align="center">
+  <a href="docs/screenshots/title.png"><img src="docs/screenshots/title.png" width="380" alt="The Battle Blitz title screen with both teams"></a>
+  <a href="docs/screenshots/selection.png"><img src="docs/screenshots/selection.png" width="380" alt="Gizmo unlocked after Robin defeats Jinx"></a>
+</p>
+<p align="center">
+  <a href="docs/screenshots/robin-vs-jinx.png"><img src="docs/screenshots/robin-vs-jinx.png" width="380" alt="Robin and Jinx fighting beside a bus"></a>
+  <a href="docs/screenshots/raven-summon.png"><img src="docs/screenshots/raven-summon.png" width="380" alt="Raven calls Robin into the fight against Jinx"></a>
+</p>
+
+[How to reproduce these frames](docs/verification.md#readme-screenshots) · [Replay checks](docs/verification.md) · [Recomp tracker](.recomp.json)
+
+**Bring your own game files.** The player needs the original package for its scripts, graphics and sound. The four screenshots above are documentation. Game files and generated scripts stay on your machine.
 
 ## Play
 
 1. Supply `ttbattleblitz.zip` or an extracted directory with `game.dcr`, `Dirapi.dll` and all 11 `char_*.cct` casts. The reference ZIP has SHA-1 `b41c01eeedcef3c707decef5a52ffeff7de93dd5`. Keep only one copy of each required file under the chosen directory.
-2. On Windows, build this revision or extract a [Windows release](../../releases). Place the ZIP beside `OpenBattleBlitz.exe` and launch it, use `Setup-and-Play.cmd`, or select the ZIP or movie when prompted. You can also drop the package on the running window.
+2. On Windows, build this revision or extract a [Windows release](https://github.com/CodaLilitari/OpenBattleBlitz/releases). Place the ZIP beside `OpenBattleBlitz.exe` and launch it, use `Setup-and-Play.cmd`, or select the ZIP or movie when prompted. You can also drop the package on the running window.
 3. On Linux, pass the game path as an argument, for example `build/OpenBattleBlitz /path/to/ttbattleblitz.zip`.
 
 The loader reads palette resources from `Dirapi.dll` as data. It rejects missing, empty, ambiguous or unusable required files. Repacking a ZIP or extracting it preserves its reference status when all 13 required files are identical. Modified data is marked in the title. Use `bb_headless <package> --check-data --require-reference` to check the files before testing.
 
 ### Controls
 
-| Action | Keyboard or mouse | XInput on Windows |
+| Action | Keyboard or mouse | Controller (Windows XInput or Linux SDL2) |
 |---|---|---|
 | Move | Left / Right | D-pad or left stick |
 | Jump | Up | Up |
@@ -28,11 +39,13 @@ The loader reads palette resources from `Dirapi.dll` as data. It rejects missing
 | Fullscreen | F11, also Alt+Enter on Windows | |
 | Sharp / smooth scaling on Windows | F2 | |
 
-Esc leaves the current fight. Press P to pause, then P again or click Resume. The players preserve queued keyboard event times when mapping presses into a 30 Hz tick. With a connected XInput controller and focus, the Windows player requests at most 8 ms of sleep between polls. Long frames and OS scheduling can still delay input. Physical latency and combo timing under load need live tests.
+Press **P** or **Start** to pause and resume. **Esc** or **Back** returns to selection. Use the mouse for menus. The game uses the first available supported controller and can switch to another when you unplug it. A keyboard and a controller can share a control. It stays pressed until both release it.
+
+Both players assign queued input to the corresponding 30 Hz tick after a short delay. Windows samples XInput on a separate thread while the game has focus. It requests a 4 ms interval for a connected pad. Linux reads SDL2 button and stick events. If the output device disappears, the game keeps sound timing running silently. Restart with an available output to hear it again.
 
 ## Build from source
 
-Use a C++20 compiler, GNU Make and Python 3.9 or later for the verifier tests. On Linux or WSL, install MinGW-w64 for Windows targets and SDL2 development headers with pkg-config for the Linux player. These examples use a separate build directory with no spaces. Without `BUILD_DIR`, Make writes to `build/`.
+Use a C++20 compiler, GNU Make and Python 3.9 or later for the verifier tests. On Linux or WSL, install MinGW-w64 for Windows targets and SDL2 2.0.18 or newer development headers with pkg-config for the Linux player. These examples use a separate build directory with no spaces. Without `BUILD_DIR`, Make writes to `build/`.
 
 ```bash
 OUT=$(mktemp -d)
@@ -52,11 +65,16 @@ make -j2 BUILD_DIR="$OUT" GAME_ZIP="$GAME_ZIP" headless-static headless-win64-st
 
 ## Verification
 
-`make test` runs C++ runtime assertions and Python verifier tests without game data. On a Windows host you can also run `bb_win32_tests.exe` after building with `make BUILD_DIR="$OUT" win64-tests`. The [verification guide](docs/verification.md) covers the 26 pinned input recordings, expected gameplay outcomes, frame hashes, source identities and machine-readable first differences.
+Run `make test` without game data. The [verification guide](docs/verification.md) also covers virtual gamepads on Linux, the Windows console tests, [sound loop checks](docs/verification.md#sound-loop-checks) and how to find the first differing tick in a replay.
 
-In a local test of this revision, the Windows and Linux bytecode and static builds matched the [instrumented original Projector](https://github.com/kodycode/tt-battle-blitz-port/blob/d59b3822d91453d255cc046413d1a77c1bb3e8f5/docs/VERIFICATION.md) on all 68,334 recorded ticks. We compared score frame, virtual milliseconds, RNG state and stage hash. The Windows bytecode runner also matched every RGB pixel of every 600×400 stage image. The recordings use a controlled clock and input stream with the original player's sound disabled.
+| What we checked locally | Result |
+|---|---|
+| 26 recordings against the [instrumented original Projector](https://github.com/kodycode/tt-battle-blitz-port/blob/d59b3822d91453d255cc046413d1a77c1bb3e8f5/docs/VERIFICATION.md) | All 68,334 ticks matched on score frame, virtual time, RNG and stage hash on Windows and Linux in both bytecode and static builds. |
+| Four additional recordings with changed seeds, pause input and short taps | All four builds matched the original on 13,078 more ticks. |
+| Outcomes from the [browser port](https://github.com/kodycode/tt-battle-blitz-port/tree/d59b3822d91453d255cc046413d1a77c1bb3e8f5) | 274 gameplay checkpoints passed. Its clock is one millisecond early on 10,240 ticks compared with the original. |
+| Separate tests with the original player’s sound enabled | The mixer matched ten measured loop periods and both volume fades. Four further loops have internal checks only. |
 
-The [browser port](https://github.com/kodycode/tt-battle-blitz-port/tree/d59b3822d91453d255cc046413d1a77c1bb3e8f5) supplied a separate set of 274 gameplay checkpoints. Its clock reads one millisecond early on 10,240 ticks against Projector. Audio fidelity, physical input latency, scaling and behavior outside these recordings still need independent tests. These results apply to this source revision only.
+The controlled recordings supply the clock and inputs and disable original-player sound. A previous direct RGB comparison also matched every 600×400 stage pixel on the Windows bytecode path. The results cover these inputs and files. Hardware latency, the complete audio mix and ordinary play outside these recordings remain open.
 
 ## Code guide
 
@@ -73,4 +91,4 @@ The [browser port](https://github.com/kodycode/tt-battle-blitz-port/tree/d59b382
 
 OpenBattleBlitz is licensed under the **Apache License, Version 2.0** (`LICENSE`), subject to the **OpenBattleBlitz AI Attribution Addendum** (`LICENSE-ADDENDUM.md`) and attribution notices in `NOTICE`.
 
-*Teen Titans: Battle Blitz* was developed by *This Is Pop* for Cartoon Network (2003). *Teen Titans* and all related characters and elements are trademarks of and copyright DC Comics and Cartoon Network / Warner Bros. Discovery. Macromedia Director and Shockwave are trademarks of Adobe Inc. This project is an independent clean-room preservation effort, is not affiliated with or endorsed by any of those parties, and contains no copyrighted game data.
+*Teen Titans: Battle Blitz* was developed by *This Is Pop* for Cartoon Network (2003). *Teen Titans* and all related characters and elements are trademarks of and copyright DC Comics and Cartoon Network / Warner Bros. Discovery. Macromedia Director and Shockwave are trademarks of Adobe Inc. This independent clean-room preservation project has no affiliation with or endorsement from those parties. The screenshots depict the original game and remain subject to their owners’ rights. The runtime ships without game files.
