@@ -1,6 +1,6 @@
 # Optional graphics and sound
 
-Use [first-run setup](setup.md) to choose a default picture and sound. Both settings start off. For a direct launch without a texture pack, **F3** switches to a 1200×800 view called **Ink 2×**. It follows diagonal edges across the finished frame, while keeping flat colors and straight lines sharp. **F2** switches the last scaling step between sharp and smooth. Try a window with a 1200×800 image area to see a 2× pack at its native size.
+Use [first-run setup](setup.md) to choose a default picture and sound. Both start on for fresh installs. You can turn either off or change your choice later. For a direct launch without a texture pack, **F3** switches to a 1200×800 view called **Ink 2×**. It follows diagonal edges across the finished frame, while keeping flat colors and straight lines sharp. **F2** switches the last scaling step between sharp and smooth. Try a window with a 1200×800 image area to see a 2× pack at its native size.
 
 | Option | Result |
 |---|---|
@@ -9,6 +9,12 @@ Use [first-run setup](setup.md) to choose a default picture and sound. Both sett
 | `--sounds DIR` | Start with the WAV pack in `DIR`. F4 switches between packed and original samples. F5 mutes both. |
 
 Use the options together or separately. The window title shows the current settings. They last for the session. The player keeps the 600×400 stage for all gameplay, including sprite hits, mouse targets, script coordinates and replay hashes.
+
+## Wide screens and animation
+
+On a wide screen the player centers the 3:2 stage. The extra space can show the skyline or plain black. Switch with **F6** on desktop or **Side panels** in quick settings. The margins have no game hit targets. Tall screens get black bars above and below.
+
+The reference package has no separate video tracks to convert. The movie uses Director sprites and 91 FilmLoop cast members. Ink 2× processes each composed frame, including the animated parts. The runtime still advances the original sprite timeline. See [the animation check](verification.md#animation-and-platform-checks).
 
 ## Try the score and timer pack
 

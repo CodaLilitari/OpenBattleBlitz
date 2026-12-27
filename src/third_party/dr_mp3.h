@@ -2158,10 +2158,16 @@ static void drmp3d_synth(float *xl, drmp3d_sample_t *dstl, int nch, float *lins)
             dstl[(49 + i)*nch] = (drmp3_int16)_mm_extract_epi16(pcm8, 6);
 #else
             int16x4_t pcma, pcmb;
+#if defined(__aarch64__)
+            /* OpenBattleBlitz: match the x86 SSE round-to-nearest-even PCM used by the HD recipe. */
+            pcma = vqmovn_s32(vcvtnq_s32_f32(a));
+            pcmb = vqmovn_s32(vcvtnq_s32_f32(b));
+#else
             a = DRMP3_VADD(a, DRMP3_VSET(0.5f));
             b = DRMP3_VADD(b, DRMP3_VSET(0.5f));
             pcma = vqmovn_s32(vqaddq_s32(vcvtq_s32_f32(a), vreinterpretq_s32_u32(vcltq_f32(a, DRMP3_VSET(0)))));
             pcmb = vqmovn_s32(vqaddq_s32(vcvtq_s32_f32(b), vreinterpretq_s32_u32(vcltq_f32(b, DRMP3_VSET(0)))));
+#endif
             vst1_lane_s16(dstr + (15 - i)*nch, pcma, 1);
             vst1_lane_s16(dstr + (17 + i)*nch, pcmb, 1);
             vst1_lane_s16(dstl + (15 - i)*nch, pcma, 0);
@@ -2455,10 +2461,16 @@ DRMP3_API void drmp3dec_f32_to_s16(const float *in, drmp3_int16 *out, size_t num
         _mm_storeu_si128( (__m128i *)(&out[i]), pcm8 );
 #else
         int16x4_t pcma, pcmb;
+#if defined(__aarch64__)
+        /* OpenBattleBlitz: match the x86 SSE round-to-nearest-even PCM used by the HD recipe. */
+        pcma = vqmovn_s32(vcvtnq_s32_f32(a));
+        pcmb = vqmovn_s32(vcvtnq_s32_f32(b));
+#else
         a = DRMP3_VADD(a, DRMP3_VSET(0.5f));
         b = DRMP3_VADD(b, DRMP3_VSET(0.5f));
         pcma = vqmovn_s32(vqaddq_s32(vcvtq_s32_f32(a), vreinterpretq_s32_u32(vcltq_f32(a, DRMP3_VSET(0)))));
         pcmb = vqmovn_s32(vqaddq_s32(vcvtq_s32_f32(b), vreinterpretq_s32_u32(vcltq_f32(b, DRMP3_VSET(0)))));
+#endif
         vst1_lane_s16(out+i  , pcma, 0);
         vst1_lane_s16(out+i+1, pcma, 1);
         vst1_lane_s16(out+i+2, pcma, 2);

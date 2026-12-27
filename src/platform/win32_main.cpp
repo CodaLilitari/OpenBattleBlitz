@@ -29,7 +29,8 @@
 #include "../runtime/enhancements.hpp"
 #include "../setup/launcher.hpp"
 #include "input_time.hpp"
-#include "live_input.hpp"
+#include "player_ui.hpp"
+#include "updater.hpp"
 #include "win32_gamepad.hpp"
 
 namespace {
@@ -53,6 +54,7 @@ void initXInput() {
 // Windows VK -> Director Mac virtual key code (from Iml32.dll table 0x69086BD4)
 int vkToMacCode(WPARAM vk) {
     switch (vk) {
+        case VK_F10: return bb::PlayerUi::MenuKey;
         case VK_LEFT: return 123;
         case VK_RIGHT: return 124;
         case VK_DOWN: return 125;
@@ -305,7 +307,10 @@ struct AppState {
     bb::EnhancementOptions options;
     bool rememberSource = false;
     bool packError = false;
-    bool sharpPixels = true;
+    bb::PlayerUi ui;
+    bb::updates::Client updates;
+    bool offline=false;
+    using Option = bb::PlayerUi::Action;
     bool fullscreen = false;
     WINDOWPLACEMENT savedPlacement{};
     DWORD savedStyle = WS_OVERLAPPEDWINDOW;
@@ -323,12 +328,23 @@ struct AppState {
         const char* mode = engine->handlerCoverage().complete() ? "Static Recomp" : "Native Engine";
         char buf[256];
         std::snprintf(buf, sizeof(buf),
-                      "OpenBattleBlitz (%s%s) — [F2: %s | F3: %s%s | F5: %s | F11: Fullscreen]",
-                      mode, game.referenceData ? "" : ", modified data", sharpPixels ? "Sharp" : "Smooth",
+                      "OpenBattleBlitz (%s%s) — [F2: %s | F3: %s%s | F5: %s | F6: %s | %s | F11: Fullscreen]",
+                      mode, game.referenceData ? "" : ", modified data", ui.prefs.sharp ? "Sharp" : "Smooth",
                       !options.hd ? "Original" : game.textureCount ? "HD pack" : "Ink 2x",
                       !game.soundCount ? "" : engine->audio().isEnhanced() ? " | F4: HD audio" : " | F4: Original audio",
-                      !audioOut.available() ? "No audio device" : engine->audio().isMuted() ? "Muted" : "Audio On");
+                      !audioOut.available() ? "No audio device" : engine->audio().isMuted() ? "Muted" : "Audio On",
+                      ui.prefs.panels ? "Panels" : "Classic", ui.open() ? "Quick settings" : "F10: Settings");
         SetWindowTextW(hwnd, utf8ToUtf16(buf).c_str());
+    }
+
+    void apply(Option opt) {
+        if (!engine) return;
+        if (opt==Option::Quit) { quit=true; return; }
+        if (opt==Option::Fullscreen) toggleFullscreen();
+        else updates.change(ui,*engine,opt);
+        if (opt==Option::Picture) options.hd=ui.hd;
+        updateTitle();
+        InvalidateRect(hwnd,nullptr,FALSE);
     }
 
     void serviceAudio() {
@@ -361,6 +377,7 @@ struct AppState {
                          SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOOWNERZORDER | SWP_FRAMECHANGED);
             fullscreen = false;
         }
+        ui.fullscreen=fullscreen;
     }
 
     void computeViewport(int clientW, int clientH) {
@@ -432,10 +449,21 @@ struct AppState {
         bmi.bmiHeader.biBitCount = 32;
         bmi.bmiHeader.biCompression = BI_RGB;
 
-        SetStretchBltMode(hdc, sharpPixels ? COLORONCOLOR : HALFTONE);
-        if (!sharpPixels) SetBrushOrgEx(hdc, 0, 0, nullptr);
+        SetStretchBltMode(hdc, ui.prefs.sharp ? COLORONCOLOR : HALFTONE);
+        if (!ui.prefs.sharp) SetBrushOrgEx(hdc, 0, 0, nullptr);
+        if (ui.prefs.panels && viewW<cw) {
+            auto panel=bmi;
+            const int pw=bb::PlayerUi::PanelWidth, ph=bb::PlayerUi::PanelHeight;
+            panel.bmiHeader.biWidth=pw;
+            panel.bmiHeader.biHeight=-ph;
+            for (bool right:{false,true}) {
+                int x=right?viewX+viewW:0, w=right?cw-x:viewX;
+                if (w) StretchDIBits(hdc,x,viewY,w,viewH,0,0,pw,ph,bb::PlayerUi::panel(right).data(),
+                                     &panel,DIB_RGB_COLORS,SRCCOPY);
+            }
+        }
         StretchDIBits(hdc, viewX, viewY, viewW, viewH, 0, 0, sw, sh,
-                      stage.displayBuffer(options.hd).data(), &bmi, DIB_RGB_COLORS, SRCCOPY);
+                      ui.pixels(*engine,options.hd).data(), &bmi, DIB_RGB_COLORS, SRCCOPY);
     }
 
     bool loadData(const std::string& path, std::string& err) {
@@ -457,6 +485,11 @@ struct AppState {
         game = std::move(newGame);
         engine = std::make_unique<bb::DirectorEngine>(&game);
         bb::registerStaticRecompiledScripts(*engine);
+        ui={};
+        try { ui.configure(bb::setup::home(),*engine,options.hd); }
+        catch (const std::exception&) { ui.configure({},*engine,options.hd); }
+        ui.fullscreen=fullscreen;
+        updates.start(ui,!offline && !engine->handlerCoverage().complete());
         engine->setCursorCallback([this](int id) {
             cursorId = id;
             if (hwnd) PostMessageW(hwnd, WM_SETCURSOR, reinterpret_cast<WPARAM>(hwnd), MAKELPARAM(HTCLIENT, WM_MOUSEMOVE));
@@ -483,7 +516,8 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             return 0;
         case WM_SETCURSOR:
             if (app && LOWORD(lp) == HTCLIENT) {
-                if (app->cursorId == 200) SetCursor(nullptr);
+                if (app->ui.open()) SetCursor(LoadCursorW(nullptr, IDC_ARROW));
+                else if (app->cursorId == 200) SetCursor(nullptr);
                 else if (app->cursorId == 280) SetCursor(LoadCursorW(nullptr, IDC_HAND));
                 else if (app->cursorId == 4) SetCursor(LoadCursorW(nullptr, IDC_WAIT));
                 else SetCursor(LoadCursorW(nullptr, IDC_ARROW));
@@ -499,7 +533,11 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             EndPaint(hwnd, &ps);
             return 0;
         }
+        case WM_SYSKEYUP:
+            if (wp==VK_F10 && app) { app->input.keyboard(bb::PlayerUi::MenuKey,false,app->inputStamp()); return 0; }
+            break;
         case WM_SYSKEYDOWN:
+            if (wp==VK_F10 && app) { app->input.keyboard(bb::PlayerUi::MenuKey,true,app->inputStamp()); return 0; }
             if (wp == VK_RETURN && (lp & (1 << 29))) {
                 if (app && !(lp & (1L << 30))) app->toggleFullscreen();
                 return 0;
@@ -507,31 +545,14 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             break;
         case WM_KEYDOWN: {
             if (!app) break;
-            // Toggle shortcuts only on the initial keydown (previous state bit 30).
-            if ((lp & (1L << 30)) && (wp == VK_F11 || wp == VK_F2 || wp == VK_F3 || wp == VK_F4 || wp == VK_F5)) return 0;
-            if (wp == VK_F11) { app->toggleFullscreen(); return 0; }
-            if (wp == VK_F2) {
-                app->sharpPixels = !app->sharpPixels;
-                app->updateTitle();
-                InvalidateRect(hwnd, nullptr, FALSE);
-                return 0;
-            }
-            if (wp == VK_F3 && app->engine) {
-                app->options.hd = !app->options.hd;
-                app->updateTitle();
-                InvalidateRect(hwnd, nullptr, FALSE);
-                return 0;
-            }
-            if (wp == VK_F4 && app->engine && app->game.soundCount) {
-                auto& audio = app->engine->audio();
-                audio.setEnhanced(!audio.isEnhanced());
-                app->updateTitle();
-                return 0;
-            }
-            if (wp == VK_F5 && app->engine) {
-                app->engine->audio().setMuted(!app->engine->audio().isMuted());
-                app->updateTitle();
-                return 0;
+            if ((lp & (1L << 30)) && wp>=VK_F1 && wp<=VK_F12) return 0;
+            switch (wp) {
+                case VK_F2: app->apply(AppState::Option::Filter); return 0;
+                case VK_F3: app->apply(AppState::Option::Picture); return 0;
+                case VK_F4: app->apply(AppState::Option::Sound); return 0;
+                case VK_F5: app->apply(AppState::Option::Mute); return 0;
+                case VK_F6: app->apply(AppState::Option::Panels); return 0;
+                case VK_F11: app->apply(AppState::Option::Fullscreen); return 0;
             }
             app->input.keyboard(vkToMacCode(wp), true, app->inputStamp());
             return 0;
@@ -616,6 +637,9 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int nCmdShow) {
         for (int i=1; i<argc; ++i) args.push_back(utf16ToUtf8(argv[i]));
         LocalFree(argv);
     }
+    app.offline=!args.empty() && args.front()=="--no-update";
+    if (app.offline) args.erase(args.begin());
+    else if (bb::updates::handoff()) { timeEndPeriod(1); return 0; }
     std::string why;
     auto action = bb::setup::preparePlayer(args,dataPath,app.options,why,autoFindDataPath);
     if (action != bb::setup::Action::Play) {
@@ -700,10 +724,19 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int nCmdShow) {
         const double nextTickReal = schedule.deadline(tick, curReal);
         if (curReal >= nextTickReal) {
             const double gameClock = bb::DirectorEngine::frameTimeMs(tick + 1);
-            auto kts = app.input.take(*app.engine, nextTickReal);
-            app.engine->runTick(gameClock, kts);
+            app.updates.poll(app.ui);
+            const bool wasOpen=app.ui.open(), hadFocus=app.ui.focusedSprite()!=0;
+            auto kts = app.ui.take(app.input,*app.engine,nextTickReal);
+            for (auto opt=app.ui.pop();opt!=AppState::Option::None;opt=app.ui.pop()) app.apply(opt);
+            if (wasOpen!=app.ui.open()) {
+                app.updateTitle();
+                PostMessageW(app.hwnd,WM_SETCURSOR,reinterpret_cast<WPARAM>(app.hwnd),MAKELPARAM(HTCLIENT,WM_MOUSEMOVE));
+            }
+            if (app.ui.open()) schedule.hold(tick,curReal);
+            else app.engine->runTick(gameClock,kts);
 
-            if (!app.engine->stage().lastUpdateRegion().empty()) {
+            if (wasOpen || app.ui.open() || hadFocus || app.ui.focusedSprite() ||
+                !app.engine->stage().lastUpdateRegion().empty()) {
                 HDC hdc = GetDC(app.hwnd);
                 app.present(hdc);
                 ReleaseDC(app.hwnd, hdc);

@@ -47,7 +47,8 @@ public:
             .punch = bool(b & (XINPUT_GAMEPAD_A | XINPUT_GAMEPAD_X)),
             .kick = bool(b & (XINPUT_GAMEPAD_B | XINPUT_GAMEPAD_Y)),
             .pause = bool(b & XINPUT_GAMEPAD_START),
-            .back = bool(b & XINPUT_GAMEPAD_BACK)
+            .back = bool(b & XINPUT_GAMEPAD_BACK),
+            .menu = bool(b & XINPUT_GAMEPAD_RIGHT_THUMB)
         }};
     }
 private:

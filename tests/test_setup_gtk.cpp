@@ -34,10 +34,15 @@ int main(int argc, char** argv) {
         click(Play);
         expect(!model.error.empty() && !model.busy(),"Empty path accepted");
         window.source((root/"missing.zip").c_str());
+        expect(model.options.picture && model.options.sound,"Fresh setup must offer both HD packs by default");
         click(Sound);
-        expect(!model.options.picture && model.options.sound,"Independent settings");
+        expect(model.options.picture && !model.options.sound,"Sound can be disabled independently");
         click(Picture);
-        expect(model.options.picture && model.options.sound,"Picture switch");
+        expect(!model.options.picture && !model.options.sound,"Original presentation remains available");
+        click(Sound);
+        expect(!model.options.picture && model.options.sound,"Picture can be disabled independently");
+        click(Picture);
+        expect(model.options.picture && model.options.sound,"Both packs can be restored");
         click(Play);
         waitFor(model);
         expect(!model.accepted && !model.error.empty() && !fs::exists(root),"Invalid game installed");

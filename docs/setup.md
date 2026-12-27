@@ -1,17 +1,31 @@
 # First-run setup
 
-The Windows and Linux players can install the original game and build two optional HD packs on your machine. Keep the whole player distribution together. You supply the game once. The installer works offline and leaves your source untouched.
+The Windows, Linux and [Android](android.md) players can install the original game and build two optional HD packs on your device. Keep the whole player distribution together. You supply the game once. The installer works offline and leaves your source untouched.
 
 ![Setup with an example archive name and both HD options selected](screenshots/setup.png)
 
-## Install and play
+## Install and play on desktop
 
-1. Open `OpenBattleBlitz.exe` or `./OpenBattleBlitz` with no arguments. A fresh installation starts with both enhancements off.
+1. Open `OpenBattleBlitz.exe` or `./OpenBattleBlitz` with no arguments. A fresh installation starts with both enhancements on.
 2. Browse to the ZIP or `game.dcr`. You can also drop one file or a game folder into the window, or paste its path. A nearby `ttbattleblitz.zip` or `game.dcr` can fill in the path automatically.
 3. Select **HD picture** for Ink 2× and the new scoreboard. Select **HD sound** for all 135 sounds at 44.1 kHz. Choose either, both or neither.
 4. Choose **Set up and play**. The player verifies the files before opening the game. On subsequent launches it goes straight to play.
 
 Use **Tab** to move between controls, **Space** to change a switch and **Esc** to cancel. During setup, cancellation discards the new files at the next step. The final save completes once it begins. **Setup-and-Play.cmd** on Windows or `./OpenBattleBlitz --setup` on Linux reopens the window. Both executables also accept `--setup SOURCE` to prefill the input. Changing an option saves it for future starts. The F3 and F4 shortcuts during play affect the current session only.
+
+### Linux
+
+Use the x86-64 tarball on Ubuntu 24.04 or a compatible distribution. On Ubuntu 24.04 the runtime packages are `libsdl2-2.0-0`, `libgtk-3-0t64`, `libcurl4t64` and `libssl3t64`. Extract the tarball to a location where you can run programs.
+
+```bash
+tar -xzf OpenBattleBlitz-linux-x64.tar.gz
+cd OpenBattleBlitz-linux-x64
+./OpenBattleBlitz
+```
+
+### Android
+
+Install the [APK](android.md), then choose the original ZIP with the system document picker. Android accepts a ZIP up to 64 MiB. Change either switch on the launch screen and tap **Play** to save the new selection.
 
 ### Which files count?
 
@@ -20,7 +34,7 @@ The reference `ttbattleblitz.zip` has SHA-1 `b41c01eeedcef3c707decef5a52ffeff7de
 - `game.dcr` and `Dirapi.dll`. The DLL supplies palette data and is never launched by setup.
 - Eleven `char_*.cct` casts for Beast Boy, Cinderblock, Cyborg, Gizmo, Jinx, Mammoth, Plasmus, Raven, Robin, Starfire and shared resources.
 
-Setup writes only those 13 fixed names. Other archive entries, including the original executable, stay out of the installation. The loader accepts ZIP entries stored verbatim or deflated. It limits the container to 512 MiB and the recognized game data to 128 MiB.
+Setup writes only those 13 fixed names. Other archive entries, including the original executable, stay out of the installation. The desktop loader accepts ZIP entries stored verbatim or deflated. It limits the container to 512 MiB and the recognized game data to 128 MiB.
 
 For mods, launch the player with an explicit game path. Direct launches bypass setup and saved pack choices. See [custom graphics and sounds](enhancements.md). To inspect the original file set, use `bb_headless GAME --check-data --require-reference`.
 
@@ -30,8 +44,11 @@ For mods, launch the player with an explicit game path. Direct launches bypass s
 |---|---|
 | Windows | `%LOCALAPPDATA%\OpenBattleBlitz\data` |
 | Linux | `$XDG_DATA_HOME/OpenBattleBlitz` or `~/.local/share/OpenBattleBlitz` |
+| Android | App-private `files/blitz` |
 
-Set `OBB_HOME` to a dedicated writable directory to keep the installation on another drive. Put it outside the source game folder and the project checkout. A typical install with both packs takes about 24 MiB. Keep all of it private.
+On desktop, set `OBB_HOME` to a dedicated writable directory to keep the installation on another drive. Put it outside the source game folder and the project checkout. A typical install with both packs takes about 24 MiB. Keep all of it private.
+
+Quick settings store the volume, filter, side panels and update preference in `player.cfg`. [Automatic updates](updates.md) start off.
 
 The small `active.txt` record selects the installed originals, optional packs and switches. All selected components are checked on launch. Setup reuses valid components, builds replacements in new folders and changes the active record only after checking the completed files. It never changes an existing pack in place. Turning an option off keeps its files available for later.
 
@@ -60,7 +77,7 @@ export OBB_HOME="$HOME/Games/OpenBattleBlitz-Data"
 ./OpenBattleBlitz
 ```
 
-For the **installer**, `--picture` and `--sound` select individual packs, `--hd` selects both, and omitting the flags selects the originals. For the **player**, `OpenBattleBlitz GAME --hd` retains its original meaning of the whole-frame Ink filter alone. No Python or model installation is needed to play or build either pack.
+For the **installer**, `--picture` and `--sound` select individual packs, `--hd` selects both and `--original` turns both off. With no selection flags, install keeps the existing choice or enables both for a fresh installation. For the **player**, `OpenBattleBlitz GAME --hd` retains its original meaning of the whole-frame Ink filter alone. No Python or model installation is needed to play or build either pack.
 
 ## How the recipe works
 

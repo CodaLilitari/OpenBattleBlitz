@@ -6,6 +6,10 @@
 
 #include <algorithm>
 #include <charconv>
+#ifdef __ANDROID__
+#include <cerrno>
+#include <locale.h>
+#endif
 #include <cmath>
 #include <cstdlib>
 #include <fstream>
@@ -80,8 +84,25 @@ T number(const Fields& obj, std::string_view key) {
     if (n) {
         T result{};
         auto* end = n->number + n->number_size;
-        auto [ptr, ec] = std::from_chars(n->number, end, result);
-        if (ec == std::errc{} && ptr == end && std::isfinite(result)) return result;
+#ifdef __ANDROID__
+        // NDK r27's libc++ lacks floating-point from_chars. Keep JSON decimal
+        // parsing independent of the device locale and consume the whole token.
+        if constexpr (std::is_floating_point_v<T>) {
+            std::string value(n->number,n->number_size);
+            locale_t locale=newlocale(LC_NUMERIC_MASK,"C",nullptr);
+            if (!locale) throw std::runtime_error("Cannot initialize numeric locale");
+            char* tail=nullptr;
+            errno=0;
+            result=strtod_l(value.c_str(),&tail,locale);
+            bool valid=errno!=ERANGE && tail==value.data()+value.size() && std::isfinite(result);
+            freelocale(locale);
+            if (valid) return result;
+        } else
+#endif
+        {
+            auto [ptr, ec] = std::from_chars(n->number, end, result);
+            if (ec == std::errc{} && ptr == end && std::isfinite(result)) return result;
+        }
     }
     throw std::invalid_argument(std::string(key) + (std::is_integral_v<T> ? " must be an integer" : " must be a finite number"));
 }

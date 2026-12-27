@@ -19,6 +19,8 @@ public:
     void setVirtualClock(bool enabled, double nowMs = 0.0);
     void updateVirtualClock(double nowMs);
     void setMuted(bool muted);
+    void suspend(bool on) { suspended_ = on; }
+    void setMaster(int percent) { master_ = percent < 0 ? 0 : percent > 100 ? 100 : percent; }
     void setEnhanced(bool enabled);
     bool isEnhanced() const { return enhanced_.load(std::memory_order_relaxed); }
     static size_t playbackFrames(const SoundData& sound);
@@ -51,7 +53,8 @@ private:
     Channel ch_[kChannels + 1];
     bool virtualMode_ = false;
     double virtualNowMs_ = 0.0;
-    std::atomic<bool> muted_{false};
+    std::atomic<bool> muted_{false}, suspended_{false};
+    std::atomic<int> master_{100};
     static constexpr int kSwitchFrames = kOutputRate / 200; // about 5 ms
     int hdWeight_ = kSwitchFrames;
     int peakCut_ = 0; // fractional reduction of the enhanced mix, Q16

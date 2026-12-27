@@ -15,7 +15,9 @@ OpenBattleBlitz is developed by Andrei Kiralv with AI collaborators, credited by
   corrections, JPEG precision changes, original-player comparison,
   live input and audio timing, gamepad support, project metadata,
   README screenshots and verification documentation, optional graphics and
-  audio support, first-run launchers and source-dependent pack recipes.
+  audio support, first-run launchers and source-dependent pack recipes,
+  Android player, widescreen presentation, controller navigation,
+  quick settings and opt-in signed updates.
 
   The audio workflow builds on the JK and MotS sound pack work by Andrei,
   Vespera, Red and Coda. FlashSR estimated the upper band of the 128 non-music
@@ -27,7 +29,7 @@ MIT-0, Sean Barrett and David Reid):
 
   stb_image.h (v2.34, local scalar JPEG changes) — https://github.com/nothings/stb
   stb_image_write.h (v1.16) — https://github.com/nothings/stb
-  dr_mp3.h (v0.7.2) — https://github.com/mackron/dr_libs
+  dr_mp3.h (v0.7.5 development header, local ARM64 rounding changes) — https://github.com/mackron/dr_libs
 
 Additional third-party material:
 

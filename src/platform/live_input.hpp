@@ -14,6 +14,10 @@ class FrameSchedule {
 public:
     explicit FrameSchedule(double originMs) : originMs_(originMs) {}
 
+    void hold(int completed, double now) {
+        originMs_ = now + DirectorEngine::kFrameMs - DirectorEngine::frameTimeMs(completed);
+    }
+
     double deadline(int completed, double nowMs) {
         const double offset = DirectorEngine::frameTimeMs(completed);
         const double due = originMs_ + offset;
@@ -51,6 +55,11 @@ public:
     }
 
     std::vector<KeyTransition> take(DirectorEngine& engine, double deadlineMs) {
+        return take(engine, deadlineMs, [](int, bool, MouseEvent){ return false; });
+    }
+
+    template<class Filter>
+    std::vector<KeyTransition> take(DirectorEngine& engine, double deadlineMs, Filter filter) {
         const int tick = engine.frameTickCount();
         const double start = DirectorEngine::frameTimeMs(tick);
         const double end = DirectorEngine::frameTimeMs(tick + 1);
@@ -58,6 +67,7 @@ public:
         auto next = pending_.begin();
         while (next != pending_.end() && next->ms <= deadlineMs) {
             const auto& ev = *next++;
+            if (filter(ev.code, ev.down, ev.mouse)) continue;
             if (ev.code >= 0) {
                 const double gameMs = std::clamp(end - (deadlineMs - ev.ms), start, end);
                 keys.push_back({gameMs, ev.code, ev.down});
@@ -100,17 +110,17 @@ private:
 struct GamepadState {
     int horizontal = 0, vertical = 0;
     bool left = false, right = false, up = false, down = false, shoulder = false;
-    bool punch = false, kick = false, pause = false, back = false;
+    bool punch = false, kick = false, pause = false, back = false, menu = false;
 
-    std::array<bool, 8> pressed() const {
+    std::array<bool, 9> pressed() const {
         constexpr int deadzone = 10000;
         return {left || horizontal < -deadzone, right || horizontal > deadzone,
                 down || shoulder || vertical > deadzone, up || vertical < -deadzone,
-                punch, kick, pause, back};
+                punch, kick, pause, back, menu};
     }
 
     void apply(LiveInput& input, double ms) const {
-        constexpr std::array<int, 8> codes{123, 124, 125, 126, 6, 7, 35, 53};
+        constexpr std::array<int, 9> codes{123, 124, 125, 126, 6, 7, 35, 53, 240};
         const auto state = pressed();
         for (size_t i = 0; i < codes.size(); ++i) input.controller(codes[i], state[i], ms);
     }

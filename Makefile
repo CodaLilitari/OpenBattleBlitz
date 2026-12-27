@@ -6,7 +6,8 @@ PYTHON       ?= python3
 WIN_CXX      ?= x86_64-w64-mingw32-g++
 CXXFLAGS     ?= -std=c++20 -O2 -Wall -Wextra -Isrc
 WIN_CXXFLAGS ?= -std=c++20 -O2 -Wall -Wextra -Isrc
-WIN_LDFLAGS  ?= -static -static-libgcc -static-libstdc++ -mwindows -municode -lgdi32 -luser32 -lwinmm -lcomdlg32 -lshell32 -lole32
+WIN_LDFLAGS  ?= -static -static-libgcc -static-libstdc++ -mwindows -municode -lgdi32 -luser32 -lwinmm -lcomdlg32 -lshell32 -lole32 -lwinhttp -lbcrypt -lcrypt32
+UPDATE_LIBS := -lcurl -lcrypto
 SDL2_CFLAGS  := $(shell pkg-config --cflags sdl2 2>/dev/null)
 SDL2_LIBS    := $(shell pkg-config --libs sdl2 2>/dev/null)
 
@@ -16,23 +17,15 @@ BUILD_DIR    := build
 OBJ_LINUX    := $(BUILD_DIR)/obj-linux
 OBJ_WIN64    := $(BUILD_DIR)/obj-win64
 
-CORE_SRCS := \
-	src/extract/zip_reader.cpp \
-	src/extract/rifx.cpp \
-	src/extract/director_loader.cpp \
-	src/runtime/lingo_value.cpp \
-	src/runtime/audio_mixer.cpp \
-	src/runtime/enhancements.cpp \
-	src/runtime/stage.cpp \
-	src/runtime/director_engine.cpp
+include src/core.mk
 
 CORE_OBJS_LINUX := $(OBJ_LINUX)/codecs.o $(patsubst src/%.cpp,$(OBJ_LINUX)/%.o,$(CORE_SRCS))
 CORE_OBJS_WIN64 := $(OBJ_WIN64)/codecs.o $(patsubst src/%.cpp,$(OBJ_WIN64)/%.o,$(CORE_SRCS))
 
 SETUP_LINUX := $(addprefix $(OBJ_LINUX)/setup/,setup.o picture_recipe.o sound_recipe.o)
 SETUP_WIN64 := $(addprefix $(OBJ_WIN64)/setup/,setup.o picture_recipe.o sound_recipe.o)
-WINDOW_LINUX := $(SETUP_LINUX) $(addprefix $(OBJ_LINUX)/setup/,art.o launcher.o gtk_window.o)
-WINDOW_WIN64 := $(SETUP_WIN64) $(addprefix $(OBJ_WIN64)/setup/,art.o launcher.o win_window.o)
+WINDOW_LINUX := $(OBJ_LINUX)/platform/updater.o $(OBJ_LINUX)/platform/player_ui.o $(SETUP_LINUX) $(addprefix $(OBJ_LINUX)/setup/,art.o launcher.o gtk_window.o)
+WINDOW_WIN64 := $(OBJ_WIN64)/platform/updater.o $(OBJ_WIN64)/platform/player_ui.o $(SETUP_WIN64) $(addprefix $(OBJ_WIN64)/setup/,art.o launcher.o win_window.o)
 RECIPE := $(BUILD_DIR)/recipes/hd-v1.obr
 
 HEADLESS_LINUX := $(addprefix $(OBJ_LINUX)/platform/,headless_main.o scenario.o replay_trace.o)
@@ -98,7 +91,7 @@ $(OBJ_LINUX)/setup/gtk_window.o: CXXFLAGS += $(GTK_CFLAGS)
 
 linux: $(CORE_OBJS_LINUX) $(WINDOW_LINUX) setup
 	@mkdir -p $(BUILD_DIR)
-	$(CXX) $(CXXFLAGS) $(SDL2_CFLAGS) $(CORE_OBJS_LINUX) $(WINDOW_LINUX) src/platform/linux_sdl2_main.cpp $(SDL2_LIBS) $(GTK_LIBS) -o $(BUILD_DIR)/OpenBattleBlitz
+	$(CXX) $(CXXFLAGS) $(SDL2_CFLAGS) $(CORE_OBJS_LINUX) $(WINDOW_LINUX) src/platform/linux_sdl2_main.cpp $(SDL2_LIBS) $(GTK_LIBS) $(UPDATE_LIBS) -o $(BUILD_DIR)/OpenBattleBlitz
 
 # Standalone Native Windows x64 player (zero external DLLs, BYOA drop-in)
 win64: $(CORE_OBJS_WIN64) $(WINDOW_WIN64) setup-win64 $(OBJ_WIN64)/platform/win32_main.o $(BUILD_DIR)/bb_recomp.exe $(BUILD_DIR)/bb_headless.exe
@@ -131,7 +124,7 @@ win64-tests: $(CORE_OBJS_WIN64) $(WINDOW_WIN64)
 .PHONY: gtk-tests
 gtk-tests: $(CORE_OBJS_LINUX) $(WINDOW_LINUX) $(RECIPE)
 	$(CXX) $(CXXFLAGS) $(GTK_CFLAGS) $(CORE_OBJS_LINUX) $(filter-out $(OBJ_LINUX)/setup/gtk_window.o,$(WINDOW_LINUX)) \
-		tests/test_setup_gtk.cpp $(GTK_LIBS) -o $(BUILD_DIR)/bb_setup_tests
+		tests/test_setup_gtk.cpp $(GTK_LIBS) $(UPDATE_LIBS) -o $(BUILD_DIR)/bb_setup_tests
 
 # Hidden launcher controls, offscreen GDI and optional private install check.
 .PHONY: win64-setup-tests
@@ -184,7 +177,25 @@ $(OBJ_LINUX)/tests/%.o: tests/%.cpp
 $(BUILD_DIR)/bb_hd_tests: $(CORE_OBJS_LINUX) $(OBJ_LINUX)/tests/test_hd.o
 	$(CXX) $(CXXFLAGS) $^ -o $@
 
-test: $(BUILD_DIR)/bb_tests $(BUILD_DIR)/bb_hd_tests setup
+$(BUILD_DIR)/bb_update_tests: $(CORE_OBJS_LINUX) $(SETUP_LINUX) $(OBJ_LINUX)/platform/player_ui.o $(OBJ_LINUX)/tests/test_update.o
+	$(CXX) $(CXXFLAGS) $^ $(UPDATE_LIBS) -o $@
+
+.PHONY: update-tests win64-update-tests
+update-tests: $(BUILD_DIR)/bb_update_tests
+	$(PYTHON) -B tests/test_updates.py --runner $<
+
+win64-update-tests: $(CORE_OBJS_WIN64) $(SETUP_WIN64) $(OBJ_WIN64)/platform/player_ui.o
+	$(WIN_CXX) $(WIN_CXXFLAGS) $^ tests/test_update.cpp $(filter-out -mwindows -municode,$(WIN_LDFLAGS)) -o $(BUILD_DIR)/bb_update_tests.exe
+
+$(BUILD_DIR)/bb_mobile_tests: $(CORE_OBJS_LINUX) $(SETUP_LINUX) $(OBJ_LINUX)/platform/player_ui.o $(OBJ_LINUX)/platform/mobile_player.o $(OBJ_LINUX)/tests/test_mobile.o
+	$(CXX) $(CXXFLAGS) $^ -o $@
+
+$(BUILD_DIR)/bb_player_tests: $(CORE_OBJS_LINUX) $(OBJ_LINUX)/platform/player_ui.o $(OBJ_LINUX)/tests/test_player.o
+	$(CXX) $(CXXFLAGS) $^ -o $@
+
+test: $(BUILD_DIR)/bb_tests $(BUILD_DIR)/bb_hd_tests setup $(BUILD_DIR)/bb_player_tests $(BUILD_DIR)/bb_mobile_tests
+	$(BUILD_DIR)/bb_mobile_tests
+	$(BUILD_DIR)/bb_player_tests
 	$(BUILD_DIR)/bb_tests
 	$(PYTHON) -B tests/test_hd.py $(BUILD_DIR)/bb_hd_tests
 	$(PYTHON) -B tests/test_verifier.py

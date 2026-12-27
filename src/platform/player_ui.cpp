@@ -1,0 +1,377 @@
+#ifdef _WIN32
+#define NOMINMAX
+#include <windows.h>
+#endif
+#include "player_ui.hpp"
+#include "version.hpp"
+#include <chrono>
+#include <fstream>
+
+#include <algorithm>
+#include <array>
+#include <cctype>
+#include <climits>
+#include <cmath>
+#include <string_view>
+
+namespace bb {
+namespace {
+constexpr int firstRow=70, step=26, rowCount=int(PlayerUi::Action::Quit);
+using Action=PlayerUi::Action;
+struct Target {
+    int channel, x, y, hitX, hitY;
+};
+
+LVal property(const LVal& val, const char* name) {
+    if (val.inst) {
+        if (auto p=val.inst->findPropPtr(name)) return *p;
+    }
+    return LVal::makeVoid();
+}
+
+bool clickable(const DirectorEngine& engine, int id) {
+    const auto& s=engine.stage().sprite(id);
+    if (!s.visible || !s.isPresent() || !s.scriptInstanceList) return false;
+    const auto& scripts=engine.game().scripts;
+    for (auto& v:s.scriptInstanceList->items) {
+        if (!v.inst || size_t(v.inst->scriptId)>=scripts.size()) continue;
+        auto& h=scripts[v.inst->scriptId].handlerByLowerName;
+        if (h.contains("mousedown") || h.contains("mouseup")) return true;
+    }
+    return false;
+}
+
+std::vector<Target> controls(const DirectorEngine& engine) {
+    const auto& stage=engine.stage();
+    std::vector<Target> out;
+    for (int i=1;i<=kChannelCount;++i) {
+        if (!clickable(engine,i)) continue;
+        auto r=stage.sprite(i).getRect();
+        int l=std::max(0,r.left), t=std::max(0,r.top);
+        int w=std::min(stage.width(),r.right)-l, h=std::min(stage.height(),r.bottom)-t;
+        if (w<=0 || h<=0) continue;
+        // Transparent pixels and overlaid art can make the center miss.
+        // Selection rings sometimes cover everything but a one pixel edge.
+        int cx=l+w/2, cy=t+h/2;
+        for (auto [x,y]:{std::pair{cx,cy},{l+w/4,cy},{l+w*3/4,cy},{cx,t+h/4},{cx,t+h*3/4},
+                         {l,cy},{l+w-1,cy},{cx,t},{cx,t+h-1},{l,t},{l+w-1,t+h-1}}) {
+            if (stage.spriteAt(x,y)==i) { out.push_back({i,cx,cy,x,y}); break; }
+        }
+    }
+    return out;
+}
+
+bool accept(int code) { return code==36 || code==6 || code==49 || code==35; }
+bool arrow(int code) { return code>=123 && code<=126; }
+} // namespace
+
+PlayerPreferences PlayerPreferences::read(const std::filesystem::path& root) {
+    std::error_code ec;
+    auto file=root/"player.cfg";
+    if (root.empty() || !std::filesystem::is_regular_file(std::filesystem::symlink_status(file,ec)) ||
+        std::filesystem::file_size(file,ec)>96) return {};
+    std::ifstream stream(file);
+    std::string header, extra;
+    PlayerPreferences prefs;
+    if (!(stream>>header>>prefs.sharp>>prefs.panels>>prefs.automatic>>prefs.volume) ||
+        header!="OBB-PLAYER-1" || (stream>>extra) || prefs.volume<0 || prefs.volume>100) return {};
+    return prefs;
+}
+
+bool PlayerPreferences::save(const std::filesystem::path& root) const {
+    namespace fs=std::filesystem;
+    if (root.empty()) return false;
+    const auto file=root/"player.cfg";
+    const auto pending=root/("pref-"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    std::error_code ec;
+    fs::create_directories(root,ec);
+    if (ec || !fs::create_directory(pending,ec)) return false;
+    const auto temp=pending/"player.cfg";
+    std::ofstream stream(temp);
+    stream<<"OBB-PLAYER-1 "<<sharp<<' '<<panels<<' '<<automatic<<' '<<volume<<'\n';
+    stream.close();
+    bool saved=false;
+    if (stream) {
+#ifdef _WIN32
+        saved=MoveFileExW(temp.c_str(),file.c_str(),MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH)!=0;
+#else
+        fs::rename(temp,file,ec);
+        saved=!ec;
+#endif
+    }
+    if (!saved) fs::remove(temp,ec);
+    fs::remove(pending,ec);
+    return saved;
+}
+
+void PlayerUi::configure(const std::filesystem::path& settings, DirectorEngine& engine, bool picture) {
+    root=settings;
+    prefs=PlayerPreferences::read(settings);
+    hd=picture;
+    engine.audio().setMaster(prefs.volume);
+}
+
+void PlayerUi::apply(DirectorEngine& engine, Action action) {
+    auto& audio=engine.audio();
+    switch (action) {
+        case Action::Picture: hd=!hd; return;
+        case Action::Sound:
+            if (engine.game().soundCount) audio.setEnhanced(!audio.isEnhanced());
+            return;
+        case Action::Mute: audio.setMuted(!audio.isMuted()); return;
+        case Action::Filter: prefs.sharp=!prefs.sharp; break;
+        case Action::Panels: prefs.panels=!prefs.panels; break;
+        case Action::Automatic: prefs.automatic=!prefs.automatic; break;
+        case Action::Volume: break;
+        case Action::Fullscreen: if (mobile) touch=!touch; return;
+        default: return;
+    }
+    if (!root.empty() && !prefs.save(root)) {
+        if (action==Action::Automatic) prefs.automatic=!prefs.automatic;
+        updateText="Save failed";
+    }
+}
+
+bool PlayerUi::inFight(const DirectorEngine& engine) {
+    auto screen=property(property(engine.getGlobal("g"),"main"),"screen");
+    return property(screen,"player").inst && property(screen,"enemy").inst;
+}
+
+bool PlayerUi::navigate(DirectorEngine& engine, int code) {
+    if (!(arrow(code) || accept(code) || code==48) || inFight(engine)) return false;
+    auto list=controls(engine);
+    if (list.empty()) return false;
+    auto current=std::find_if(list.begin(),list.end(),[&](const Target& a){return a.channel==focus_;});
+    const auto* next=&list.front();
+    if (code==48) {
+        if (current!=list.end() && ++current!=list.end()) next=&*current;
+    } else {
+        if (current!=list.end()) next=&*current;
+        if (arrow(code)) {
+            const auto here=*next;
+            int best=INT_MAX;
+            for (auto& t:list) {
+                int dx=t.x-here.x, dy=t.y-here.y;
+                int forward=code==123?-dx:code==124?dx:code==125?dy:-dy;
+                int side=std::abs(code<125?dy:dx);
+                // Allow staggered rows. A few pixels of baseline jitter
+                // between adjacent buttons should not steal an Up press.
+                if (forward<=0 || forward*4<side) continue;
+                int score=forward+side*2;
+                if (score<best) { best=score; next=&t; }
+            }
+        }
+    }
+    focus_=next->channel;
+    engine.setMousePos(next->hitX,next->hitY);
+    if (accept(code)) {
+        engine.queueMouseEvent(MouseEvent::Type::Down,next->hitX,next->hitY);
+        engine.queueMouseEvent(MouseEvent::Type::Up,next->hitX,next->hitY);
+    }
+    return true;
+}
+
+void PlayerUi::toggle(DirectorEngine& engine) {
+    active_=!active_;
+    row_=0;
+    pressed_=-1;
+    confirm_=false;
+    if (active_) {
+        for (int i=0;i<256;++i) engine.setKeyState(i,false);
+        engine.queueMouseEvent(MouseEvent::Type::Up,-1,-1);
+    }
+    engine.audio().suspend(active_);
+}
+
+void PlayerUi::activate(DirectorEngine& engine,int direction) {
+    auto action=Action(row_+1);
+    if (direction && action!=Action::Volume) return;
+    if (action==Action::Resume) { toggle(engine); return; }
+    if (action==Action::Quit && !confirm_) { confirm_=true; return; }
+    if (action==Action::Volume) {
+        int level=prefs.volume+(direction<0?-10:10);
+        prefs.volume=(!direction && level>100)?0:std::clamp(level,0,100);
+        engine.audio().setMaster(prefs.volume);
+    }
+    actions_.push_back(action);
+}
+
+bool PlayerUi::handle(DirectorEngine& engine,int code,bool down,MouseEvent mouse) {
+    if (code<0) {
+        if (!active_) { focus_=0; return false; }
+        int y=mouse.y-firstRow;
+        const int row=(mouse.x>=94 && mouse.x<506 && y>=0 && y<step*rowCount)?y/step:-1;
+        if (row>=0 && row_!=row) { row_=row; confirm_=false; }
+        if (mouse.type==MouseEvent::Type::Down) pressed_=row;
+        if (mouse.type==MouseEvent::Type::Up) {
+            if (row>=0 && row==pressed_) activate(engine,Action(row+1)==Action::Volume ? (mouse.x<300?-1:1):0);
+            pressed_=-1;
+        }
+        return true;
+    }
+    if (!down) {
+        const bool eat=active_ || swallowed_[code];
+        swallowed_[code]=false;
+        return eat;
+    }
+    if (code==MenuKey || (active_ && (code==53 || code==7))) {
+        toggle(engine);
+    } else if (active_) {
+        if (code==125 || code==126 || code==48) {
+            row_=(row_+rowCount+(code==126?-1:1))%rowCount;
+            confirm_=false;
+        }
+        if (accept(code) || code==123 || code==124) activate(engine,code==123?-1:code==124?1:0);
+    } else if (!navigate(engine,code)) return false;
+    swallowed_[code]=true;
+    return true;
+}
+
+std::vector<KeyTransition> PlayerUi::take(LiveInput& input,DirectorEngine& engine,double through) {
+    if (focus_ && (!clickable(engine,focus_) || inFight(engine))) focus_=0;
+    auto keys=input.take(engine,through,[&](int c,bool d,MouseEvent m){return handle(engine,c,d,m);});
+    if (active_) keys.clear();
+    return keys;
+}
+
+PlayerUi::Action PlayerUi::pop() {
+    if (actions_.empty()) return Action::None;
+    auto result=actions_.front();
+    actions_.pop_front();
+    return result;
+}
+
+namespace {
+// Small, original 5 by 7 capitals shared by the three front ends.
+constexpr unsigned char font[][7]={
+    {14,17,17,31,17,17,17},{30,17,17,30,17,17,30},{15,16,16,16,16,16,15},
+    {30,17,17,17,17,17,30},{31,16,16,30,16,16,31},{31,16,16,30,16,16,16},
+    {15,16,16,19,17,17,15},{17,17,17,31,17,17,17},{31,4,4,4,4,4,31},
+    {7,2,2,2,2,18,12},{17,18,20,24,20,18,17},{16,16,16,16,16,16,31},
+    {17,27,21,21,17,17,17},{17,25,21,21,19,17,17},{14,17,17,17,17,17,14},
+    {30,17,17,30,16,16,16},{14,17,17,17,21,18,13},{30,17,17,30,20,18,17},
+    {15,16,16,14,1,1,30},{31,4,4,4,4,4,4},{17,17,17,17,17,17,14},
+    {17,17,17,17,17,10,4},{17,17,17,21,21,21,10},{17,17,10,4,10,17,17},
+    {17,17,10,4,4,4,4},{31,1,2,4,8,16,31},
+    {14,17,19,21,25,17,14},{4,12,4,4,4,4,14},{14,17,1,2,4,8,31},
+    {30,1,1,14,1,1,30},{2,6,10,18,31,2,2},{31,16,16,30,1,1,30},
+    {14,16,16,30,17,17,14},{31,1,2,4,8,8,8},{14,17,17,14,17,17,14},
+    {14,17,17,15,1,1,14},{25,25,2,4,8,19,19},{0,0,0,31,0,0,0},
+    {0,0,0,0,0,12,12},{1,2,2,4,8,8,16},{4,4,4,4,4,0,4},
+    {2,4,8,16,8,4,2},{8,4,2,1,2,4,8},{0,0,4,0,4,0,0}
+};
+constexpr uint32_t navy=0xff091626, ice=0xffeefbfc, mint=0xff4ce8dc,
+                   steel=0xff194763, honey=0xffffce45;
+struct Canvas {
+    std::vector<uint32_t>& image;
+    int width,height,scale;
+    void box(int x,int y,int w,int h,uint32_t c) {
+        int x0=std::max(0,x), x1=std::min(width,x+w);
+        if (x0>=x1) return;
+        for (int i=std::max(y,0)*scale;i<std::min(y+h,height)*scale;++i)
+            std::fill_n(&image[(i*width+x0)*scale],(x1-x0)*scale,c);
+    }
+    void text(int x,int y,std::string_view label,uint32_t c,int zoom=2) {
+        constexpr std::string_view glyphs="ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789%-./!<>:";
+        static_assert(glyphs.size()==std::size(font));
+        for (unsigned char ch:label) {
+            auto i=glyphs.find(char(std::toupper(ch)));
+            if (i!=std::string_view::npos) {
+                for (int r=0;r<7;++r)
+                    for (int j=0;j<5;++j)
+                        if (font[i][r] & (16>>j)) box(x+j*zoom,y+r*zoom,zoom,zoom,c);
+            }
+            x+=zoom*6;
+        }
+    }
+};
+
+std::vector<uint32_t> skyline(bool right) {
+    constexpr int w=PlayerUi::PanelWidth,h=PlayerUi::PanelHeight;
+    std::vector<uint32_t> image(w*h);
+    Canvas c{image,w,h,1};
+    for (int y=0;y<h;++y) {
+        c.box(0,y,w,1,0xff09182bu+0x00011610u*(y/68));
+        int start=(right?y:-y)/2;
+        if (y%5==0) for (int x=start%6;x<w;x+=6) c.box(x,y,1,1,0xff275776);
+    }
+    for (int y=0;y<56;++y) {
+        int x=y<28?39+(28-y)/2:52-(y-28)/2;
+        int width=y<28?y/2+6:(56-y)/2+2;
+        c.box(x-width/2,54+y,width,1,mint);
+    }
+    // Receding silhouettes and a different skyline on each side of the stage.
+    for (int layer=0;layer<3;++layer) {
+        int step=13+layer*5;
+        for (int x=-4;x<w;x+=step) {
+            int id=(x+13)*(right?73:37)+layer*31;
+            int roof=150+65*layer+id%83;
+            uint32_t color=layer==0?0xff193954:layer==1?0xff102741:navy;
+            c.box(x+3,roof-7,step/3,7,color);
+            if (id%3==1) c.box(x+5,roof-27,1,20,color);
+            c.box(x,roof,step-1,h-roof,color);
+            for (int u=x+2;u<x+step-3;u+=5) for (int y=roof+6;y<h;y+=9) {
+                int n=(u*67+y*89+id)%19;
+                if (n<10) c.box(u,y,2,3,n==1?0xffa59352:0xff2f647b);
+            }
+        }
+    }
+    c.box(right?0:w-1,0,1,h,0xff28617b);
+    return image;
+}
+} // namespace
+
+const std::vector<uint32_t>& PlayerUi::panel(bool right) {
+    static const auto left=skyline(false), other=skyline(true);
+    return right?other:left;
+}
+
+const std::vector<uint32_t>& PlayerUi::pixels(const DirectorEngine& engine,bool enhanced) {
+    const auto& stage=engine.stage();
+    const auto& source=stage.displayBuffer(enhanced);
+    if (!active_ && !focus_) return source;
+    surface_=source;
+    Canvas c{surface_,stage.width(),stage.height(),stage.displayScale(enhanced)};
+    if (active_) {
+        for (auto& p:surface_) p=0xff000000u | ((p&0x00fcfcfcu)>>2);
+        c.box(91,20,426,366,navy);
+        c.box(87,16,426,366,mint);
+        c.box(89,18,422,362,navy);
+        c.box(89,18,422,40,mint);
+        c.text(108,28,"QUICK SETTINGS",navy,3);
+        c.text(408,33,"PAUSED",navy);
+        for (int x=379;x<392;x+=6) for (int i=0;i<28;++i) c.box(x-i/3,24+i,3,1,navy);
+        std::array<std::string,rowCount> values{
+            ">",hd?(engine.game().textureCount?"HD PACK":"INK 2X"):"ORIGINAL",
+            !engine.game().soundCount?"SETUP NEEDED":engine.audio().isEnhanced()?"HD AUDIO":"ORIGINAL",
+            "< "+std::to_string(prefs.volume)+"% >",engine.audio().isMuted()?"ON":"OFF",
+            prefs.sharp?"SHARP":"SMOOTH",prefs.panels?"SKYLINE":"BLACK",
+            mobile?(touch?"ON":"OFF"):(fullscreen?"FULLSCREEN":"WINDOWED"),
+            !allowUpdates?(prefs.automatic?"TURN OFF":"OFFLINE"):prefs.automatic?"ON":"OFF",updateText,confirm_?"PRESS AGAIN":""};
+        const std::string updateLabel=std::string("UPDATE ")+playerVersion;
+        const char* labels[rowCount]={"RESUME","PICTURE","SOUND","VOLUME","MUTE","FILTER","SIDE PANELS",
+                                      mobile?"TOUCH PAD":"DISPLAY","AUTO UPDATE",updateLabel.c_str(),mobile?"BACK TO SETUP":"QUIT"};
+        for (int i=0;i<rowCount;++i) {
+            int y=firstRow+step*i;
+            bool selected=i==row_;
+            c.box(94,y,412,step-2,selected?honey:i%2?0xff102435:0xff112b40);
+            c.box(94,y,4,step-2,selected?ice:steel);
+            c.text(111,y+5,labels[i],selected?navy:ice);
+            auto value=values[i].substr(0,17);
+            c.text(490-int(value.size())*12,y+5,value,selected?navy:mint);
+        }
+        c.text(108,362,mobile?"TAP TO CHANGE   /   BACK TO RESUME":"ARROWS OR PAD   /   ENTER OR A   /   ESC TO RESUME",ice,1);
+    } else if (clickable(engine,focus_)) {
+        auto r=stage.sprite(focus_).getRect();
+        for (int i:{-1,1}) for (int j:{-1,1}) {
+            int x=std::clamp(i<0?r.left:r.right-1,2,c.width-3);
+            int y=std::clamp(j<0?r.top:r.bottom-1,2,c.height-3);
+            c.box(x-(i<0?1:12),y-2,14,5,navy);
+            c.box(x-2,y-(j<0?1:12),5,14,navy);
+            c.box(x-(i<0?0:11),y-1,12,3,honey);
+            c.box(x-1,y-(j<0?0:11),3,12,honey);
+        }
+    }
+    return surface_;
+}
+} // namespace bb

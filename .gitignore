@@ -22,6 +22,24 @@ extracted/
 generated/
 recomp_scripts.cpp
 
+# Signing material and mobile builds
+*.apk
+*.aab
+*.apks
+*.p12
+*.pfx
+*.pem
+*.key
+*.dpapi
+*.jks
+*.keystore
+*.idsig
+*.so
+*.class
+*.dex
+local.properties
+.gradle/
+
 # Build artifacts
 *.o
 *.d

@@ -2,8 +2,9 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, "codex/obb-players-*"]
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -18,12 +19,29 @@ jobs:
       - name: Install build toolchains
         run: |
           sudo apt-get update
-          sudo apt-get install -y g++ g++-mingw-w64-x86-64-posix libsdl2-dev libgtk-3-dev pkg-config xvfb xauth
+          sudo apt-get install -y g++ g++-mingw-w64-x86-64-posix libsdl2-dev libgtk-3-dev libcurl4-openssl-dev libssl-dev pkg-config xvfb xauth
       - name: Build players and run data-free tests
         run: |
-          make -j2 all linux test sdl-tests gtk-tests win64-tests win64-setup-tests
+          make -j2 all linux test sdl-tests gtk-tests win64-tests win64-setup-tests win64-update-tests update-tests
+          python3 -B tests/test_updates.py --fixture "$RUNNER_TEMP/update-test"
+          javac --release 8 -d "$RUNNER_TEMP/controls" android/java/{Feed,InputMap}.java android/test/{FeedTest,Controls}.java
+          java -cp "$RUNNER_TEMP/controls" io.github.codalilitari.openbattleblitz.Controls
+          java -cp "$RUNNER_TEMP/controls" io.github.codalilitari.openbattleblitz.FeedTest "$RUNNER_TEMP/update-test"
           xvfb-run -a build/bb_setup_tests "$RUNNER_TEMP/new-install"
           python3 -B tools/package.py build "$RUNNER_TEMP/dist"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: player-archives
+          path: |
+            ${{ runner.temp }}/dist/OpenBattleBlitz-win64.zip
+            ${{ runner.temp }}/dist/OpenBattleBlitz-linux-x64.tar.gz
+            ${{ runner.temp }}/dist/SHA256SUMS.txt
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: signed-fixtures
+          path: ${{ runner.temp }}/update-test/
+          retention-days: 1
       - name: Upload the ready-to-extract Windows player
         uses: actions/upload-artifact@v4
         with:
@@ -43,6 +61,7 @@ jobs:
           name: win64-test-tools
           retention-days: 1
           path: |
+            build/bb_update_tests.exe
             build/bb_win32_tests.exe
             build/bb_setup_tests.exe
           if-no-files-found: error
@@ -60,12 +79,42 @@ jobs:
         with:
           name: win64-test-tools
           path: tools-win
+      - uses: actions/download-artifact@v4
+        with:
+          name: signed-fixtures
+          path: fixtures
       - name: Check the shipped setup tool and hidden Win32 controls
         shell: pwsh
         run: |
           python -B tests/test_setup.py player/bb_setup.exe
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & .\tools-win\bb_update_tests.exe fixtures
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           & .\tools-win\bb_win32_tests.exe
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           & .\tools-win\bb_setup_tests.exe "$env:RUNNER_TEMP\new-install"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 28
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Install SDK packages and build the ARM64 and x86-64 APKs
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;27.3.13750724" "platforms;android-34" "build-tools;34.0.0"
+          export NDK="$ANDROID_HOME/ndk/27.3.13750724"
+          python3 -B tools/build_android.py "$RUNNER_TEMP/blitz" --smoke
+          make -j2 -f android/native.mk OUT="$RUNNER_TEMP/blitz/ndk" ABI=x86_64 checks
+          "$RUNNER_TEMP/blitz/ndk/obj/x86_64/mobile"
+      - name: Launch the first-run interface in a clean emulator
+        run: bash android/smoke.sh "$RUNNER_TEMP/blitz"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-setup-preview
+          path: ${{ runner.temp }}/blitz/setup-preview.png
+          if-no-files-found: error

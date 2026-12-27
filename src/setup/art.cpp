@@ -181,7 +181,7 @@ void backdrop(Canvas& c, const State& state, bool focused) {
     c.rect(34,220,582,48,field);
     border(c,{34,220,582,48},focused ? mint : 0x445a79);
     section(c,293,"02","Enhancements");
-    c.text({282,292,484,26},"Leave both off for the original picture and sound.",15,muted);
+    c.text({282,292,484,26},"Switch both off for the original picture and sound.",15,muted);
 
     if (state.progress < 0) {
         c.text({155,474,356,52},"Cancelling setup...",16,muted,true,true);

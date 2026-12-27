@@ -12,7 +12,7 @@ namespace bb::setup {
 // Its progress is read on the UI thread, never delivered to a closed window.
 struct Launcher {
     fs::path root, initial;
-    Options options;
+    Options options{true, true};
     Installation result;
     bool installed = false, accepted = false;
     std::string error;

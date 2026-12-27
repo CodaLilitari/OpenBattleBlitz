@@ -14,6 +14,8 @@
 #include "../runtime/director_engine.hpp"
 #include "../runtime/enhancements.hpp"
 #include "../setup/launcher.hpp"
+#include "player_ui.hpp"
+#include "updater.hpp"
 #include "input_time.hpp"
 #include "sdl_controller.hpp"
 
@@ -21,6 +23,7 @@ namespace {
 
 int sdlScancodeToMac(SDL_Scancode sc) {
     switch (sc) {
+        case SDL_SCANCODE_F10: return bb::PlayerUi::MenuKey;
         case SDL_SCANCODE_LEFT: return 123;
         case SDL_SCANCODE_RIGHT: return 124;
         case SDL_SCANCODE_DOWN: return 125;
@@ -62,10 +65,12 @@ void sdlAudioCallback(void* userdata, Uint8* stream, int len) {
 int main(int argc, char** argv) {
     bb::EnhancementOptions options;
     std::string gamePath, err;
-    auto action = bb::setup::preparePlayer({argv+1,argv+argc}, gamePath, options, err);
+    const bool offline=argc>1 && std::string_view(argv[1])=="--no-update";
+    if (!offline && bb::updates::handoff(argv)) return 0;
+    auto action = bb::setup::preparePlayer({argv+(offline?2:1),argv+argc}, gamePath, options, err);
     if (action == bb::setup::Action::Cancel) return 0;
     if (action == bb::setup::Action::Error) {
-        std::fprintf(stderr, "%s\nUsage: OpenBattleBlitz [--setup [SOURCE] | GAME [--hd] [--textures DIR] [--sounds DIR]]\n", err.c_str());
+        std::fprintf(stderr, "%s\nUsage: OpenBattleBlitz [--no-update] [--setup [SOURCE] | GAME [--hd] [--textures DIR] [--sounds DIR]]\n", err.c_str());
         return 1;
     }
     bb::ZipArchive pkg;
@@ -101,7 +106,13 @@ int main(int argc, char** argv) {
     SDL_Renderer* ren = win ? SDL_CreateRenderer(win, -1, SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC) : nullptr;
     if (win && !ren) ren = SDL_CreateRenderer(win, -1, SDL_RENDERER_SOFTWARE);
     SDL_Texture* tex = nullptr;
-    bool sharp = true;
+    using Action=bb::PlayerUi::Action;
+    bb::PlayerUi ui;
+    try { ui.configure(bb::setup::home(),engine,options.hd); }
+    catch (const std::exception&) { ui.configure({},engine,options.hd); }
+    bb::updates::Client updates;
+    updates.start(ui,!offline && !engine.handlerCoverage().complete());
+    const bool& sharp=ui.prefs.sharp;
     auto selectView = [&](bool hd) {
         const int scale=engine.stage().displayScale(hd);
         auto* next = SDL_CreateTexture(ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING,
@@ -113,8 +124,7 @@ int main(int argc, char** argv) {
         options.hd = hd;
         return true;
     };
-    // Mouse events always use stage coordinates, even with a larger display texture.
-    if (ren && SDL_RenderSetLogicalSize(ren, sw, sh) == 0) selectView(options.hd);
+    if (ren) selectView(options.hd);
     if (!tex) {
         std::fprintf(stderr, "Could not initialize stage display: %s\n", SDL_GetError());
         if (ren) SDL_DestroyRenderer(ren);
@@ -122,6 +132,18 @@ int main(int argc, char** argv) {
         SDL_Quit();
         return 1;
     }
+
+    SDL_Texture* art[2]{};
+    for (int i=0;i<2;++i) {
+        art[i]=SDL_CreateTexture(ren,SDL_PIXELFORMAT_ARGB8888,SDL_TEXTUREACCESS_STATIC,
+                                 bb::PlayerUi::PanelWidth,bb::PlayerUi::PanelHeight);
+        if (art[i]) SDL_UpdateTexture(art[i],nullptr,bb::PlayerUi::panel(i).data(),bb::PlayerUi::PanelWidth*4);
+    }
+    auto viewport=[&](int w,int h) {
+        int vw=int(std::min<int64_t>(w,int64_t(h)*sw/sh));
+        int vh=int(std::min<int64_t>(h,int64_t(w)*sh/sw));
+        return SDL_Rect{(w-vw)/2,(h-vh)/2,vw,vh};
+    };
 
     SDL_AudioSpec want{}, have{};
     want.freq = bb::AudioMixer::kOutputRate;
@@ -138,6 +160,8 @@ int main(int argc, char** argv) {
         text += !options.hd ? " | F3: Original" : game.textureCount ? " | F3: HD pack" : " | F3: Ink 2x";
         if (game.soundCount) text += engine.audio().isEnhanced() ? " | F4: HD audio" : " | F4: Original audio";
         text += !adev ? " | No audio device" : engine.audio().isMuted() ? " | F5: Muted" : " | F5: Audio On";
+        text += ui.prefs.panels ? " | F6: Panels" : " | F6: Classic";
+        text += ui.open() ? " | Quick settings" : " | F10: Settings";
         SDL_SetWindowTitle(win, (text+" | F11: Fullscreen").c_str());
     };
     auto silentTiming = [&]() {
@@ -155,8 +179,29 @@ int main(int argc, char** argv) {
     if (adev) SDL_PauseAudioDevice(adev, 0);
 
     bool running = true;
-    bool fullscreen = false;
     bb::LiveInput input;
+    auto mouse=[&](bb::MouseEvent::Type type, int x, int y, double ms) {
+        int w=0,h=0;
+        SDL_GetWindowSize(win,&w,&h);
+        auto v=viewport(w,h);
+        x-=v.x; y-=v.y;
+        if (x<0 || x>=v.w || y<0 || y>=v.h) input.mouse(type,-1,-1,ms);
+        else input.mouse(type,x*sw/v.w,y*sh/v.h,ms);
+    };
+    auto apply=[&](Action opt) {
+        if (opt==Action::Quit) { running=false; return; }
+        if (opt==Action::Fullscreen) {
+            if (!SDL_SetWindowFullscreen(win,ui.fullscreen?0:SDL_WINDOW_FULLSCREEN_DESKTOP))
+                ui.fullscreen=!ui.fullscreen;
+        } else if (opt==Action::Picture) {
+            if (!selectView(!options.hd)) std::fprintf(stderr,"Could not switch view: %s\n",SDL_GetError());
+            ui.hd=options.hd;
+        } else if (opt!=Action::Filter ||
+                   !SDL_SetTextureScaleMode(tex, sharp ? SDL_ScaleModeLinear : SDL_ScaleModeNearest)) {
+            updates.change(ui,engine,opt);
+        }
+        updateTitle();
+    };
     bb::SdlController controller;
     bb::FrameSchedule schedule{double(SDL_GetTicks64())};
 
@@ -171,34 +216,23 @@ int main(int argc, char** argv) {
                 std::fprintf(stderr, "Audio device lost, using virtual timing\n");
                 silentTiming();
             } else if (ev.type == SDL_KEYDOWN && !ev.key.repeat) {
-                if (ev.key.keysym.sym == SDLK_F11) {
-                    fullscreen = !fullscreen;
-                    SDL_SetWindowFullscreen(win, fullscreen ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0);
-                } else if (ev.key.keysym.sym == SDLK_F2) {
-                    if (SDL_SetTextureScaleMode(tex, sharp ? SDL_ScaleModeLinear : SDL_ScaleModeNearest)==0)
-                        sharp = !sharp;
-                    updateTitle();
-                } else if (ev.key.keysym.sym == SDLK_F3) {
-                    if (!selectView(!options.hd))
-                        std::fprintf(stderr, "Could not switch view: %s\n", SDL_GetError());
-                    updateTitle();
-                } else if (ev.key.keysym.sym == SDLK_F4 && game.soundCount) {
-                    engine.audio().setEnhanced(!engine.audio().isEnhanced());
-                    updateTitle();
-                } else if (ev.key.keysym.sym == SDLK_F5) {
-                    engine.audio().setMuted(!engine.audio().isMuted());
-                    updateTitle();
-                } else {
-                    input.keyboard(sdlScancodeToMac(ev.key.keysym.scancode), true, ms);
+                switch (ev.key.keysym.sym) {
+                case SDLK_F2: apply(Action::Filter); break;
+                case SDLK_F3: apply(Action::Picture); break;
+                case SDLK_F4: apply(Action::Sound); break;
+                case SDLK_F5: apply(Action::Mute); break;
+                case SDLK_F6: apply(Action::Panels); break;
+                case SDLK_F11: apply(Action::Fullscreen); break;
+                default: input.keyboard(sdlScancodeToMac(ev.key.keysym.scancode),true,ms); break;
                 }
             } else if (ev.type == SDL_KEYUP) {
                 input.keyboard(sdlScancodeToMac(ev.key.keysym.scancode), false, ms);
             } else if (ev.type == SDL_MOUSEMOTION) {
-                input.mouse(bb::MouseEvent::Type::Move, ev.motion.x, ev.motion.y, ms);
+                mouse(bb::MouseEvent::Type::Move, ev.motion.x, ev.motion.y, ms);
             } else if (ev.type == SDL_MOUSEBUTTONDOWN && ev.button.button == SDL_BUTTON_LEFT) {
-                input.mouse(bb::MouseEvent::Type::Down, ev.button.x, ev.button.y, ms);
+                mouse(bb::MouseEvent::Type::Down, ev.button.x, ev.button.y, ms);
             } else if (ev.type == SDL_MOUSEBUTTONUP && ev.button.button == SDL_BUTTON_LEFT) {
-                input.mouse(bb::MouseEvent::Type::Up, ev.button.x, ev.button.y, ms);
+                mouse(bb::MouseEvent::Type::Up, ev.button.x, ev.button.y, ms);
             } else {
                 controller.handle(ev, input, ms);
             }
@@ -209,12 +243,24 @@ int main(int argc, char** argv) {
         const double nextTick = schedule.deadline(tick, now);
         if (now >= nextTick) {
             const double gameClock = bb::DirectorEngine::frameTimeMs(tick + 1);
-            auto kts = input.take(engine, nextTick);
-            engine.runTick(gameClock, kts);
-            const auto& stage=engine.stage();
-            SDL_UpdateTexture(tex, nullptr, stage.displayBuffer(options.hd).data(), sw * stage.displayScale(options.hd) * 4);
+            updates.poll(ui);
+            const bool wasOpen=ui.open();
+            auto kts = ui.take(input,engine,nextTick);
+            for (auto opt=ui.pop();opt!=Action::None;opt=ui.pop()) apply(opt);
+            if (wasOpen!=ui.open()) updateTitle();
+            if (ui.open()) schedule.hold(tick,now);
+            else engine.runTick(gameClock,kts);
+            SDL_UpdateTexture(tex,nullptr,ui.pixels(engine,options.hd).data(),sw*engine.stage().displayScale(options.hd)*4);
             SDL_RenderClear(ren);
-            SDL_RenderCopy(ren, tex, nullptr, nullptr);
+            int w=0,h=0;
+            SDL_GetRendererOutputSize(ren,&w,&h);
+            auto v=viewport(w,h);
+            if (ui.prefs.panels && v.w<w) {
+                SDL_Rect left{0,v.y,v.x,v.h}, right{v.x+v.w,v.y,w-v.x-v.w,v.h};
+                if (art[0]) SDL_RenderCopy(ren,art[0],nullptr,&left);
+                if (art[1]) SDL_RenderCopy(ren,art[1],nullptr,&right);
+            }
+            SDL_RenderCopy(ren,tex,nullptr,&v);
             SDL_RenderPresent(ren);
         } else {
             SDL_Delay(1);
@@ -222,6 +268,7 @@ int main(int argc, char** argv) {
     }
 
     controller.close();
+    for (auto panel:art) if (panel) SDL_DestroyTexture(panel);
     if (adev) SDL_CloseAudioDevice(adev);
     SDL_DestroyTexture(tex);
     SDL_DestroyRenderer(ren);

@@ -64,6 +64,10 @@ void test() {
     one.button(SDL_CONTROLLER_BUTTON_START, true);
     one.button(SDL_CONTROLLER_BUTTON_START, false);
     expect("short Start tap", {{35, true}, {35, false}});
+    one.button(SDL_CONTROLLER_BUTTON_RIGHTSTICK, true);
+    expect("settings", {{240, true}});
+    one.button(SDL_CONTROLLER_BUTTON_RIGHTSTICK, false);
+    expect("close switch release", {{240, false}});
     one.button(SDL_CONTROLLER_BUTTON_A, true);
     one.button(SDL_CONTROLLER_BUTTON_X, true);
     one.button(SDL_CONTROLLER_BUTTON_A, false);

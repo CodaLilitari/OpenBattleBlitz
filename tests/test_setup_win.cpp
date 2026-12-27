@@ -90,10 +90,15 @@ int wmain(int argc, wchar_t** argv) {
         drop(window.handle,bad.wstring());
         expect(model.error.empty() && GetWindowTextLengthW(window.controls[Source])==int(bad.native().size()),
                "Drop failed");
-        click(Picture);
-        expect(model.options.picture && !model.options.sound,"Independent picture control");
+        expect(model.options.picture && model.options.sound,"Fresh setup must offer both HD packs by default");
         click(Sound);
-        expect(model.options.picture && model.options.sound,"Sound control");
+        expect(model.options.picture && !model.options.sound,"Sound can be disabled independently");
+        click(Picture);
+        expect(!model.options.picture && !model.options.sound,"Original presentation remains available");
+        click(Sound);
+        expect(!model.options.picture && model.options.sound,"Picture can be disabled independently");
+        click(Picture);
+        expect(model.options.picture && model.options.sound,"Both packs can be restored");
         drawOffscreen(window,argc >= 3 ? fs::path(argv[2]) : fs::path{});
         click(Play);
         finish(window);
@@ -105,8 +110,7 @@ int wmain(int argc, wchar_t** argv) {
                 Window second(interrupted);
                 second.create();
                 drop(second.handle,argv[3]);
-                second.activate(Picture);
-                second.activate(Sound);
+                expect(interrupted.options.sound && interrupted.options.picture,"Fresh install must build both packs");
                 second.activate(Play);
                 auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(45);
                 while (interrupted.progress.load() < 30 && interrupted.busy()) {

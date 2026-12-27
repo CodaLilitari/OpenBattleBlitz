@@ -1,6 +1,6 @@
 # OpenBattleBlitz
 
-Play *Teen Titans: Battle Blitz* on Windows x64 or Linux using your own copy of the 2003 game. OpenBattleBlitz runs the original Lingo bytecode in a native C++20 Director 8 runtime. You can also compile the scripts ahead of time with `bb_recomp`.
+Play *Teen Titans: Battle Blitz* on Windows x64, Linux x64 or Android using your own copy of the 2003 game. OpenBattleBlitz runs the original Lingo bytecode in a native C++20 Director 8 runtime. Desktop builders can also compile the scripts ahead of time with `bb_recomp`.
 
 <p align="center">
   <a href="docs/screenshots/title.png"><img src="docs/screenshots/title.png" width="380" alt="The Battle Blitz title screen with both teams"></a>
@@ -17,39 +17,58 @@ Play *Teen Titans: Battle Blitz* on Windows x64 or Linux using your own copy of 
 
 ## Play
 
-1. Get the latest successful [CI build on main](https://github.com/CodaLilitari/OpenBattleBlitz/actions/workflows/ci.yml?query=branch%3Amain) or [build from source](#build-from-source). Extract the entire `OpenBattleBlitz-win64` artifact. On Linux, unpack the `.tar.gz` inside `OpenBattleBlitz-linux-x64`. Keep the `recipes` folder beside the player. The older v0.1.0 release predates this setup.
-2. Run **OpenBattleBlitz.exe** on Windows or **./OpenBattleBlitz** on Linux. Browse to your `ttbattleblitz.zip` or `game.dcr`. You can also drop the archive or paste a folder path.
-3. Choose **HD picture**, **HD sound**, both or neither. Click **Set up and play**. The launcher checks all 13 original files, copies just those files into your local install and builds the selected packs offline. Both switches start off.
+**[Get the latest release](https://github.com/CodaLilitari/OpenBattleBlitz/releases/latest)** and have your original `ttbattleblitz.zip` ready. Setup checks the 13 required files, copies just those files and builds the selected packs offline. **HD picture and HD sound start on.** Switch either off to keep that part of the original presentation. Updates and repairs preserve saved choices.
+
+| Platform | Download | Start here |
+|---|---|---|
+| Windows x64 | [Windows ZIP](https://github.com/CodaLilitari/OpenBattleBlitz/releases/latest/download/OpenBattleBlitz-win64.zip) | Extract the whole folder and run `OpenBattleBlitz.exe`. |
+| Linux x64 | [Linux tarball](https://github.com/CodaLilitari/OpenBattleBlitz/releases/latest/download/OpenBattleBlitz-linux-x64.tar.gz) | Unpack the archive, enter the folder and run `./OpenBattleBlitz`. See [runtime libraries](docs/setup.md#linux). |
+| Android 8 or newer, ARM64 or x86-64 | [Signed APK](https://github.com/CodaLilitari/OpenBattleBlitz/releases/latest/download/OpenBattleBlitz-android.apk) | Install the APK. Tap **Choose ZIP and play** and select the original ZIP. [Android guide](docs/android.md) |
+
+On desktop, keep `recipes` beside the player. Browse to the ZIP or `game.dcr`, drag in the original folder or paste a path. Choose **Set up and play**.
 
 <p align="center">
   <a href="docs/setup.md"><img src="docs/screenshots/setup.png" width="650" alt="OpenBattleBlitz first-run window with an example ZIP and both optional packs selected"></a>
 </p>
 
-Next time, launch the player directly. Change your saved settings or rebuild a damaged pack with **Setup-and-Play.cmd** on Windows or `./OpenBattleBlitz --setup` on Linux. See the [setup guide](docs/setup.md) for supported files, local storage, repair and console commands.
+Subsequent desktop launches go straight to the game. Change saved options with **Setup-and-Play.cmd** or `./OpenBattleBlitz --setup`. On Android use the launcher's **Play** button after the first import. See the [setup guide](docs/setup.md) for supported files, storage, repair and console commands.
 
-For one session, pass a ZIP, `game.dcr` or game directory directly. The runtime labels modified packages in the title. Setup requires matching originals. The loader reads palette resources from `Dirapi.dll` as data.
+For one desktop session, pass a ZIP, `game.dcr` or game directory directly. This bypasses saved packs and labels modified game data in the title. The loader reads `Dirapi.dll` as palette data.
 
 ### Controls
 
-| Action | Keyboard or mouse | Controller (Windows XInput or Linux SDL2) |
+| Action | Keyboard and mouse | Controller |
 |---|---|---|
-| Move | Left / Right | D-pad or left stick |
-| Jump | Up | Up |
-| Block / crouch | Down | Down or either shoulder |
-| Punch | Z | X or A |
-| Kick | X | B or Y |
-| Pause / resume a fight | **P** | **Start** |
-| Leave the fight for selection | **Esc** | **Back** |
-| Use menus | Left click | Use the mouse |
-| Mute / unmute | F5 | |
-| Fullscreen | F11, also Alt+Enter on Windows | |
-| Sharp / smooth window scaling | F2 | |
-| Original / enhanced picture | F3 | |
-| Original / enhanced sound with a pack loaded | F4 | |
+| Navigate game menus | Click a button, or use Tab and arrows | D-pad or left stick |
+| Select | Enter, Space or Z | A or X |
+| Move, jump, block | Left / Right, Up, Down | D-pad or left stick. Either shoulder also blocks. |
+| Punch, kick | Z, X | A or X, B or Y |
+| Pause / resume a fight | P | Start |
+| Return to selection from a fight | Esc | Back / Select |
+| Open or close quick settings | F10 | Click the right stick (R3) |
+| Resume from settings | Esc | Back or B |
 
-Press **P** or **Start** to pause and resume. **Esc** or **Back** returns to selection. Use the mouse for menus. The game uses the first available supported controller and can switch to another when you unplug it. A keyboard and a controller can share a control. It stays pressed until both release it.
+Tap the original buttons on **Android**. In a fight, drag the direction pad and tap **Z** or **X** with another finger. **II** pauses the fight. **…** or Android Back opens quick settings. Turn off the touch pad there when using a controller.
 
-Both players assign queued input to the corresponding 30 Hz tick after a short delay. Windows samples XInput on a separate thread while the game has focus. It requests a 4 ms interval for a connected pad. Linux reads SDL2 button and stick events. If the output device disappears, the game keeps sound timing running silently. Restart with an available output to hear it again.
+### Quick settings and widescreen
+
+<p align="center">
+  <a href="docs/screenshots/quick-settings.png"><img src="docs/screenshots/quick-settings.png" width="720" alt="The F10 settings panel in a widescreen window with skyline art on either side of the stage"></a>
+</p>
+
+Opening settings holds gameplay and sound. Choose a row by mouse, touch or controller. Use left and right on the volume row. Desktop shortcuts work during play.
+
+| Shortcut | Action |
+|---|---|
+| F2 | Sharp or smooth final scaling |
+| F3 / F4 | Compare picture or sound with the original |
+| F5 | Mute or unmute |
+| F6 | Switch widescreen margins between the skyline and black |
+| F11 | Fullscreen or windowed. Alt+Enter also works on Windows. |
+
+The original 3:2 picture stays centered, with the same hit targets on wide displays. Filter, margins and master volume persist. F3, F4 and mute apply to the current session. Windows uses XInput. Linux uses SDL2. Both support a keyboard alongside the first available controller and can switch pads after a disconnect. A control stays down until both release it.
+
+**Automatic updates are off by default.** In the **Update** row, choose **Check now** to contact GitHub. On desktop, confirm a newer version with **Get**, then restart. Enabling **Auto update** lets the player check and stage signed releases at startup. Android asks for installation approval. [Update and rollback guide](docs/updates.md).
 
 ## Optional graphics and sound
 
@@ -73,7 +92,7 @@ Setup needs no network connection, Python, GPU model or additional download. Cus
 
 ## Build from source
 
-Use GCC with C++20, GNU Make and Python 3.9 or later for the tests. Linux needs SDL2 2.0.18 or newer, GTK 3 and pkg-config. For Windows builds from Linux or WSL, use the POSIX threads variant of MinGW-w64. On Ubuntu, install `g++ make python3 pkg-config libsdl2-dev libgtk-3-dev g++-mingw-w64-x86-64-posix`.
+Use GCC with C++20, GNU Make and Python 3.9 or later for the tests. Linux uses SDL2 2.0.18 or newer, GTK 3, libcurl and OpenSSL. Cross-compile Windows with the POSIX threads variant of MinGW-w64. On Ubuntu install `g++ make python3 pkg-config libsdl2-dev libgtk-3-dev libcurl4-openssl-dev libssl-dev openssl g++-mingw-w64-x86-64-posix`. For Android follow [Build an APK](docs/android.md#build-an-apk).
 
 These examples use a separate build directory with no spaces. Without `BUILD_DIR`, Make writes to `build/`.
 
@@ -81,7 +100,7 @@ These examples use a separate build directory with no spaces. Without `BUILD_DIR
 OUT=$(mktemp -d)
 export WIN_CXX=x86_64-w64-mingw32-g++-posix
 make -j2 BUILD_DIR="$OUT" "$OUT/bb_headless" "$OUT/bb_recomp" test
-make -j2 BUILD_DIR="$OUT" linux
+make -j2 BUILD_DIR="$OUT" linux update-tests
 make -j2 BUILD_DIR="$OUT" win64
 python3 tools/package.py "$OUT" "$OUT/dist"
 ```
@@ -116,7 +135,8 @@ The controlled recordings supply the clock and inputs and disable original-playe
 | `src/runtime/` | Lingo values, VM and dispatch, score and sprite lifetimes, 600×400 software stage, optional display layers and eight-channel audio mixer |
 | `src/setup/` and `recipes/` | First-run windows, local installer, scoreboard geometry and original-dependent audio recipe |
 | `src/recomp/` | Lingo-to-C++ code generation and game file identity check |
-| `src/platform/` | Win32 and SDL2 frontends, strict scenario parsing, deterministic headless playback and trace export |
+| `src/platform/` | Desktop hosts, shared settings and input, mobile player, signed updates, scenario parsing and headless traces |
+| `android/` | Android setup, native bridge, display, touch input and audio |
 | `src/third_party/` | Image, audio and JSON readers. See `NOTICE` for versions, local changes and attribution |
 | `tests/` and `tools/` | Runtime tests, optional package tests, pinned checkpoints and replay tools |
 

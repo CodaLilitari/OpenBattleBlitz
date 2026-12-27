@@ -50,6 +50,9 @@ fs::path executableDirectory() {
     if (!n || n == buffer.size()) throw std::runtime_error("Cannot locate executable");
     buffer.resize(n);
     return fs::path(buffer).parent_path();
+#elif defined(__ANDROID__)
+    // The Android host copies its bundled recipe to app-private storage.
+    return home();
 #else
     return fs::read_symlink("/proc/self/exe").parent_path();
 #endif

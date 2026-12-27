@@ -176,6 +176,10 @@ std::shared_ptr<MemberData> AudioMixer::getMember(int channel) const {
 }
 
 void AudioMixer::mixStereoS16(int16_t* out, int numFrames) {
+    if (suspended_.load(std::memory_order_relaxed)) {
+        std::fill_n(out, size_t(numFrames) * 2, int16_t(0));
+        return;
+    }
     if (muted_.load(std::memory_order_relaxed)) {
         std::fill(out, out + size_t(numFrames) * 2, int16_t(0));
         // Still advance playback positions so sounds finish naturally while muted!
@@ -255,8 +259,9 @@ void AudioMixer::mixStereoS16(int16_t* out, int numFrames) {
         return Frame{acc, weight, packed && voices > 1};
     };
 
+    const int master = master_.load(std::memory_order_relaxed);
     auto emit = [&](int index, int32_t sum) {
-        const auto s = int16_t(std::clamp(sum, -32768, 32767));
+        const auto s = int16_t(std::clamp(sum, -32768, 32767) * master / 100);
         out[size_t(index) * 2] = out[size_t(index) * 2 + 1] = s;
     };
     // Unpacked audio and isolated sounds take the original direct path.

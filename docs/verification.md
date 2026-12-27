@@ -111,9 +111,26 @@ Run these from the repository root with the same recordings and package used abo
   --dump 776 --out "$B/raven-shots"
 ```
 
+## Animation and platform checks
+
+The reference archive contains 24 Director files including the wrapper and empty casts. A cast inventory found 91 FilmLoops in `game.dcr` and no digital video members or separate movie files. In `win_robin_vs_jinx`, ticks 407 through 468 stayed on score frame 584 while one sprite cycled through four FilmLoop frames. Both the original and 2× views showed three distinct pictures in that cycle. This checks a moving sequence through the display filter. It does not measure every animation.
+
+Run `make BUILD_DIR="$B" test` for the controller and mobile tests. For the optional game-dependent cases use
+
+```bash
+"$B/bb_player_tests" "$GAME_ZIP"
+"$B/bb_mobile_tests" "$OBB_HOME"
+```
+
+Use a private installation with both packs enabled for the second command. The first drives the original title, character selection and Fight buttons with simulated controller inputs, then checks for a punch in combat. The second checks presentation, suspension and touch routing through the mobile player. These checks cover the native implementation. [Android instrumentation](android.md#build-an-apk) separately tests the activity and its Java input paths.
+
+On ARM64, the MP3 decoder rounds half-integer samples to the nearest even value to match the x86 conversion used to generate the audio recipe. Both Android architectures reproduced the same 135 private WAV files and 20 digit images as desktop. The tests include positive and negative half samples. A change in decoded samples can invalidate a recipe even when the source MP3 and number of samples are identical.
+
+The Android headless and setup probes use the same NDK core objects as the player. Build with `make -f android/native.mk OUT="$OUT/ndk" ABI=x86_64 checks headless` or substitute `arm64-v8a`. These separate Bionic binaries link static API 29 startup files and run on a compatible Linux host or under QEMU user mode. The shared libraries in the APK target API 26. Compare the headless traces using the same procedure as for desktop. Only the original unscaled stage is compared to Projector frames. This does not time a physical screen, audio device or controller.
+
 ## Testing the interactive players
 
-- `make BUILD_DIR="$B" win64-tests` builds a console test for Windows. Run `bb_win32_tests.exe` on Windows. It checks 11 client sizes in each of the original and 2× views using a hidden test window. It covers every client pixel and mouse hit on a solid stage, key repeat for F2 through F5, multi-slot XInput, lost focus, and WinMM startup and streaming errors. The gamepad and WinMM drivers are simulated. While focused, a worker samples a connected XInput device separately from rendering, with a requested interval of 4 ms. The game thread requests at most 8 ms of sleep between polls while connected. The worker uses a high-resolution waitable timer when available. OS scheduling and device updates can still hide taps shorter than the sampling gap.
+- `make BUILD_DIR="$B" win64-tests` builds a console test for Windows. Run `bb_win32_tests.exe` on Windows. It checks 11 client sizes in each of the original and 2× views using a hidden test window. It covers every client pixel and mouse hit on a solid stage, key repeat for F2 through F6, multi-slot XInput, lost focus, and WinMM startup and streaming errors. The gamepad and WinMM drivers are simulated. While focused, a worker samples a connected XInput device separately from rendering, with a requested interval of 4 ms. The game thread requests at most 8 ms of sleep between polls while connected. The worker uses a high-resolution waitable timer when available. OS scheduling and device updates can still hide taps shorter than the sampling gap.
 - `make BUILD_DIR="$B" sdl-tests` runs a Linux test with two virtual gamepads, covering taps, simultaneous inputs, a keyboard holding the same action, focus changes and unplugging the current pad. It skips the virtual failover test if physical joysticks are present.
 - `make BUILD_DIR="$B" test` exercises the shared tick scheduler. Events that arrive during a short stall wait for their own deadlines. When the next frame is over seven frame periods late, the schedule resumes from the current wall time. The test also checks that muted audio advances and that switching to silent timing preserves loops and the remaining duration of effects.
 
@@ -135,7 +152,7 @@ On Windows and Linux, the [private installer test](setup.md#verification) checks
 
 With both generated packs selected, Windows and Linux bytecode and static runners each passed all 30 recordings. The four fields measured by the controlled Projector matched for 81,412 ticks per build. The 274 gameplay checkpoints passed separately. All 30 in-memory mixer receipts per build matched the earlier HD pack runs. The original-player traces did not supply mixed audio.
 
-The [setup screenshot](screenshots/setup.png) shows the Linux GTK window with an example path and both optional switches enabled. On a fresh installation the switches start off.
+The [setup screenshot](screenshots/setup.png) shows the Linux GTK window with an example path and both switches at their fresh-install defaults. The [quick settings screenshot](screenshots/quick-settings.png) shows the running SDL2 player at 1280×720 with both HD packs loaded. The menu freezes the game clock while it is open.
 
 ## Sound loop checks
 

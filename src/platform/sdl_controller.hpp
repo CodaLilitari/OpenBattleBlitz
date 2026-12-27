@@ -83,7 +83,8 @@ private:
             .punch = buttons_[SDL_CONTROLLER_BUTTON_A] || buttons_[SDL_CONTROLLER_BUTTON_X],
             .kick = buttons_[SDL_CONTROLLER_BUTTON_B] || buttons_[SDL_CONTROLLER_BUTTON_Y],
             .pause = buttons_[SDL_CONTROLLER_BUTTON_START],
-            .back = buttons_[SDL_CONTROLLER_BUTTON_BACK]
+            .back = buttons_[SDL_CONTROLLER_BUTTON_BACK],
+            .menu = buttons_[SDL_CONTROLLER_BUTTON_RIGHTSTICK]
         }.apply(input, ms);
     }
 };

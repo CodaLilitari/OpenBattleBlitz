@@ -17,7 +17,8 @@ FILES = (
     "docs/setup.md", "docs/verification.md", "docs/enhancements.md",
     "docs/screenshots/setup.png", "docs/screenshots/title.png", "docs/screenshots/selection.png",
     "docs/screenshots/robin-vs-jinx.png", "docs/screenshots/robin-vs-jinx-hd.png",
-    "docs/screenshots/raven-summon.png",
+    "docs/screenshots/raven-summon.png", "docs/screenshots/quick-settings.png",
+    "docs/android.md", "docs/updates.md",
     "tests/replays.json", "tests/reference/LICENSE.txt",
     "tools/make_hd_digits.py", "tools/run_replays.py", "tools/verify_replay.py",
 )

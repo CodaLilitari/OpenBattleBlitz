@@ -163,6 +163,14 @@ void testPad(AppState& app) {
     app.input.release(1110);
     auto lost = app.input.take(*app.engine, 1111);
     check(lost.size() == 2 && lost.front().macCode == 125 && !lost.back().down);
+    held = XINPUT_GAMEPAD_RIGHT_THUMB;
+    check(poll(1120));
+    auto settings = app.input.take(*app.engine, 1121);
+    check(settings.size()==1 && settings.front().macCode==bb::PlayerUi::MenuKey && settings.front().down);
+    held = 0;
+    check(poll(1130));
+    auto released = app.input.take(*app.engine, 1131);
+    check(released.size()==1 && !released.front().down);
 }
 
 // The renderer never pumps input while this worker observes a whole tap.
@@ -299,6 +307,11 @@ int main() {
         Counts totals;
         const std::pair<int, int> sizes[] = {{600,400}, {1200,800}, {1201,800}, {1200,801},
             {1600,900}, {800,600}, {1280,720}, {720,1280}, {1001,701}, {1919,1079}, {320,201}};
+        Counts decorated;
+        measure(app,1600,900,decorated);
+        check(decorated.badBorder==(1600-1350)*900 && !decorated.badImage && !decorated.badHit);
+        wndProc(app.hwnd, WM_KEYDOWN, VK_F6, 1);
+        wndProc(app.hwnd, WM_KEYDOWN, VK_F6, (1L << 30) | 1);
         for (auto [w,h] : sizes) measure(app, w, h, totals);
 
         app.options.hd = true;
@@ -309,10 +322,19 @@ int main() {
         auto key = [&](WPARAM code, bool repeat) {
             wndProc(app.hwnd, WM_KEYDOWN, code, (repeat ? (1L << 30) : 0) | 1);
         };
+        key(VK_F10,false);
+        key(VK_F10,true);
+        wndProc(app.hwnd,WM_KEYUP,VK_F10,1);
+        app.ui.take(app.input,*app.engine,nowMs()+100);
+        check(app.ui.open());
+        wndProc(app.hwnd,WM_SYSKEYDOWN,VK_F10,1);
+        wndProc(app.hwnd,WM_SYSKEYUP,VK_F10,1);
+        app.ui.take(app.input,*app.engine,nowMs()+100);
+        check(!app.ui.open());
         key(VK_F2, false);
-        check(!app.sharpPixels);
+        check(!app.ui.prefs.sharp);
         key(VK_F2, true);
-        if (app.sharpPixels) ++totals.badRepeat;
+        if (app.ui.prefs.sharp) ++totals.badRepeat;
         key(VK_F3, false);
         check(app.options.hd);
         key(VK_F3, true);

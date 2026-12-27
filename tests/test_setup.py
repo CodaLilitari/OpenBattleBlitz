@@ -93,13 +93,25 @@ def test(binary, tmp, original):
         print(f"Data-free recipe and setup checks passed ({calls} commands).")
         return
 
+    # First installation defaults to both packs, while existing choices win on repair.
+    recipe_copy = local_bin.parent / "recipes/hd-v1.obr"
+    recipe_copy.parent.mkdir()
+    shutil.copy2(recipe, recipe_copy)
+    fresh = tmp / "fresh"
+    call("install", original, fresh, contains="20 textures and 135 sounds")
+    call("install", original, fresh, "--original", contains="0 textures and 0 sounds")
+    call("install", original, fresh, contains="0 textures and 0 sounds")
+    call("install", original, fresh, "--original", "--picture", fail=True, contains="Usage")
+    recipe_copy.unlink()
+    recipe_copy.parent.rmdir()
+
     # Refuse to replace somebody else's settings, even on a successful decode.
-    install(original, fail=True, contains="unrelated")
+    install(original, "--original", fail=True, contains="unrelated")
     check(marker.read_bytes() == b"not a game record" and list(root.iterdir()) == [marker], "marker clobbered")
     marker.unlink()
-    install(original, contains="0 textures and 0 sounds")
+    install(original, "--original", contains="0 textures and 0 sounds")
     game, _, _, toggles = current()
-    check(toggles == "00" and len(list(root.iterdir())) == 2, "originals should be the default")
+    check(toggles == "00" and len(list(root.iterdir())) == 2, "explicit original mode")
     check(len(list(game.iterdir())) == 13 and (game/"game.dcr").is_file(), "unexpected extracted set")
     first = marker.read_bytes()
     install(game, "--sound", fail=True, contains="hd-v1.obr")

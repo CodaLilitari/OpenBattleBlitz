@@ -7,7 +7,7 @@
 namespace {
 int usage() {
     std::cerr << "Usage:\n"
-                 "  bb_setup install SOURCE ROOT [--picture] [--sound] [--hd]\n"
+                 "  bb_setup install SOURCE ROOT [--hd | --original | --picture | --sound]\n"
                  "  bb_setup check ROOT\n"
                  "  bb_setup digits SOURCE NEW_FOLDER [2|3|4]\n";
     return 2;
@@ -27,8 +27,12 @@ int main(int argc, char** argv) {
             result = readInstallation(args[2]);
         } else if (argc >= 4 && args[1] == "install") {
             Options options;
+            if (argc == 4) {
+                options = fs::exists(args[3] / "active.txt") ? savedOptions(args[3]) : Options{true, true};
+            }
             for (int i = 4; i < argc; ++i) {
-                if (args[i] == "--picture") options.picture = true;
+                if (args[i] == "--original" && argc == 5) options = {false, false};
+                else if (args[i] == "--picture") options.picture = true;
                 else if (args[i] == "--sound") options.sound = true;
                 else if (args[i] == "--hd") options = {true, true};
                 else return usage();

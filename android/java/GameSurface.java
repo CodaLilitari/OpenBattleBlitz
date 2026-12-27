@@ -1,0 +1,261 @@
+package io.github.codalilitari.openbattleblitz;
+
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.Rect;
+import android.graphics.Typeface;
+import android.os.SystemClock;
+import android.hardware.input.InputManager;
+import android.view.InputDevice;
+import android.view.KeyEvent;
+import android.view.MotionEvent;
+import android.view.SurfaceHolder;
+import android.view.SurfaceView;
+
+import java.util.concurrent.ConcurrentLinkedQueue;
+import static io.github.codalilitari.openbattleblitz.RuntimeBridge.*;
+
+final class GameSurface extends SurfaceView implements SurfaceHolder.Callback, InputManager.InputDeviceListener {
+    private final BattleActivity host;
+    private final long player;
+    private final ConcurrentLinkedQueue<Runnable> queue=new ConcurrentLinkedQueue<>();
+    private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Bitmap[] stage={bitmap(600,400),bitmap(1200,800)};
+    private final Bitmap[] margins={bitmap(96,400),bitmap(96,400)};
+    private final InputMap.Devices pads=new InputMap.Devices();
+    private final InputManager devices;
+    private volatile int state;
+    private volatile boolean running;
+    private Thread worker;
+    private boolean visible, surface, closed;
+    private int pointing=-1, screen;
+    private volatile int lastMask;
+    private volatile String status;
+    private boolean auto;
+    private static Bitmap bitmap(int w,int h) { return Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888); }
+
+    GameSurface(BattleActivity host,long player) {
+        super(host);
+        this.host=host;
+        this.player=player;
+        devices=host.getSystemService(InputManager.class);
+        RuntimeBridge.panel(false,margins[0]);
+        RuntimeBridge.panel(true,margins[1]);
+        setKeepScreenOn(true);
+        setFocusableInTouchMode(true);
+        getHolder().addCallback(this);
+        auto=RuntimeBridge.automatic(player);
+        if (auto) host.check(false);
+    }
+    void update(String s) { status=s; }
+    @Override public void onInputDeviceAdded(int id) {}
+    @Override public void onInputDeviceChanged(int id) {}
+    @Override public void onInputDeviceRemoved(int id) {
+        pads.remove(id);
+        sendPad(SystemClock.uptimeMillis());
+    }
+    public void surfaceCreated(SurfaceHolder h) { surface=true; reconcile(); }
+    public void surfaceChanged(SurfaceHolder h,int format,int w,int height) {}
+    public void surfaceDestroyed(SurfaceHolder h) { surface=false; reconcile(); }
+    void foreground(boolean on) { visible=on; reconcile(); }
+    void dispose() {
+        if (closed) return;
+        closed=true; reconcile();
+        RuntimeBridge.close(player);
+    }
+    private void reconcile() {
+        if (surface && visible && !closed) {
+            if (worker!=null) return;
+            devices.registerInputDeviceListener(this,null);
+            running=true;
+            worker=new Thread(this::loop,"Blitz stage");
+            worker.start();
+        } else if (worker!=null) {
+            running=false;
+            GameAudio.finish(worker);
+            worker=null;
+            devices.unregisterInputDeviceListener(this);
+            pads.clear(); pointing=-1;
+            screen=lastMask=0;
+            queue.clear();
+        }
+    }
+
+    private void loop() {
+        GameAudio audio=new GameAudio(player);
+        try {
+            boolean real=audio.prepare();
+            RuntimeBridge.focus(player,true,real,SystemClock.uptimeMillis());
+            if (real) audio.begin();
+            String last=null;
+            while (running) {
+                if (real && !audio.alive()) {
+                    audio.stop();
+                    real=false;
+                    RuntimeBridge.focus(player,true,false,SystemClock.uptimeMillis());
+                }
+                Runnable e;
+                while ((e=queue.poll())!=null) e.run();
+                if (status!=null && !status.equals(last)) {
+                    last=status;
+                    RuntimeBridge.updateText(player,last);
+                }
+                int flags=step(player,SystemClock.uptimeMillis());
+                if ((flags&READY)==0) { SystemClock.sleep(2); continue; }
+                state=flags;
+                if ((flags&QUIT)!=0) { post(host::endSession); break; }
+                boolean next=(flags&AUTOMATIC)!=0;
+                if ((flags&CHECK)!=0) post(() -> host.check(true));
+                else if (next && !auto) post(() -> host.check(false));
+                auto=next;
+                Bitmap image=stage[flags&HD];
+                RuntimeBridge.draw(player,image);
+                Canvas c=getHolder().lockCanvas();
+                if (c!=null) {
+                    try { present(c,image,flags); }
+                    finally { getHolder().unlockCanvasAndPost(c); }
+                }
+            }
+        } catch (RuntimeException problem) {
+            if (running) post(() -> host.playerError(problem));
+        } finally {
+            audio.stop();
+            RuntimeBridge.focus(player,false,false,SystemClock.uptimeMillis());
+        }
+    }
+
+    private void present(Canvas c,Bitmap frame,int flags) {
+        int w=c.getWidth(), h=c.getHeight();
+        InputMap m=new InputMap(w,h);
+        c.drawColor(Color.BLACK);
+        paint.setAlpha(255);
+        paint.setFilterBitmap((flags&SMOOTH)!=0);
+        if ((flags&PANELS)!=0 && m.left>0) {
+            c.drawBitmap(margins[0],null,new Rect(0,m.top,m.left,m.top+m.height),paint);
+            c.drawBitmap(margins[1],null,new Rect(m.left+m.width,m.top,w,m.top+m.height),paint);
+        }
+        c.drawBitmap(frame,null,new Rect(m.left,m.top,m.left+m.width,m.top+m.height),paint);
+        paint.setTypeface(Typeface.DEFAULT_BOLD);
+        paint.setTextAlign(Paint.Align.CENTER);
+        if ((flags&MENU)==0) {
+            if ((flags&TOUCH)!=0 && (flags&FIGHT)!=0) {
+                button(c,m.pauseX,m.topY,.83f*m.r,"II",64);
+                button(c,m.dpadX-m.r,m.padY,.88f*m.r,"<",1);
+                button(c,m.dpadX+m.r,m.padY,.88f*m.r,">",2);
+                button(c,m.dpadX,m.padY+m.r,.88f*m.r,"v",4);
+                button(c,m.dpadX,m.padY-m.r,.88f*m.r,"^",8);
+                button(c,m.punchX,m.padY,1.07f*m.r,"Z",16);
+                button(c,m.kickX,m.padY,1.07f*m.r,"X",32);
+            }
+            button(c,m.settingsX,m.topY,.83f*m.r,"...",256);
+        }
+    }
+    private void button(Canvas c,float x,float y,float r,String label,int bit) {
+        boolean pressed=(lastMask&bit)!=0;
+        paint.setStyle(Paint.Style.FILL);
+        paint.setColor(pressed?0xffffce45:0x93081729);
+        c.drawCircle(x,y,r,paint);
+        paint.setColor(pressed?0xff081729:0xdff7ffff);
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth(r*.065f);
+        c.drawCircle(x,y,r,paint);
+        paint.setStyle(Paint.Style.FILL);
+        paint.setTextSize(r);
+        c.drawText(label,x,y-(paint.ascent()+paint.descent())/2,paint);
+    }
+
+    private void event(int kind,int a,int b,long time) {
+        if (running) queue.add(() -> RuntimeBridge.input(player,kind,a,b,time));
+    }
+    private void sendPad(long now) {
+        int mask=pads.state()|screen;
+        if (mask!=lastMask) { event(3,mask,0,now); lastMask=mask; }
+    }
+    void back() {
+        int key=(state&MENU)!=0?53:240;
+        event(4,key,1,SystemClock.uptimeMillis());
+        event(4,key,0,SystemClock.uptimeMillis());
+    }
+    @Override public boolean onTouchEvent(MotionEvent e) {
+        InputMap m=new InputMap(getWidth(),getHeight());
+        int change=e.getActionMasked(), index=e.getActionIndex();
+        long time=e.getEventTime();
+        if (change==MotionEvent.ACTION_CANCEL) {
+            if (pointing!=-1) event(2,-1,-1,time);
+            pointing=-1; screen=0; sendPad(time); return true;
+        }
+        boolean end=change==MotionEvent.ACTION_UP || change==MotionEvent.ACTION_POINTER_UP;
+        boolean begin=change==MotionEvent.ACTION_DOWN || change==MotionEvent.ACTION_POINTER_DOWN;
+        int flags=state;
+        screen=0;
+        for (int i=0;i<e.getPointerCount();++i) {
+            boolean up=i==index && end;
+            float x=e.getX(i),y=e.getY(i);
+            int id=e.getPointerId(i);
+            int button=m.button(x,y);
+            if ((flags&MENU)!=0) button=0;
+            else if ((flags&TOUCH)==0 || (flags&FIGHT)==0) button&=256;
+            boolean neutral=(flags&(MENU|TOUCH|FIGHT))==(TOUCH|FIGHT) && m.onStick(x,y);
+            if (begin && i==index && pointing<0 && button==0 && !neutral) pointing=id;
+            if (id==pointing) {
+                int sx=m.stageX(x), sy=m.stageY(y);
+                if (sx<0 || sy<0) sx=sy=-1;
+                event(0,sx,sy,time);
+                if (begin && i==index) event(1,sx,sy,time);
+                if (up) { event(2,sx,sy,time); pointing=-1; }
+            } else if (!up) screen|=button;
+        }
+        sendPad(time);
+        return true;
+    }
+
+    static int padBit(int key) {
+        switch (key) {
+        case KeyEvent.KEYCODE_DPAD_LEFT: return 1;
+        case KeyEvent.KEYCODE_DPAD_RIGHT: return 2;
+        case KeyEvent.KEYCODE_DPAD_DOWN: case KeyEvent.KEYCODE_BUTTON_L1: case KeyEvent.KEYCODE_BUTTON_R1: return 4;
+        case KeyEvent.KEYCODE_DPAD_UP: return 8;
+        case KeyEvent.KEYCODE_DPAD_CENTER: case KeyEvent.KEYCODE_BUTTON_A: case KeyEvent.KEYCODE_BUTTON_X: return 16;
+        case KeyEvent.KEYCODE_BUTTON_B: case KeyEvent.KEYCODE_BUTTON_Y: return 32;
+        case KeyEvent.KEYCODE_BUTTON_START: return 64;
+        case KeyEvent.KEYCODE_BUTTON_SELECT: return 128;
+        case KeyEvent.KEYCODE_BUTTON_THUMBR: return 256;
+        default: return 0;
+        }
+    }
+    @Override public boolean dispatchKeyEvent(KeyEvent e) {
+        boolean down=e.getAction()==KeyEvent.ACTION_DOWN;
+        if (!down && e.getAction()!=KeyEvent.ACTION_UP) return super.dispatchKeyEvent(e);
+        int key=e.getKeyCode();
+        if (padBit(key)!=0) {
+            pads.set(e.getDeviceId(),key,down?padBit(key):0);
+            sendPad(e.getEventTime());
+            return true;
+        }
+        int code;
+        switch (key) {
+        case KeyEvent.KEYCODE_Z: code=6; break;
+        case KeyEvent.KEYCODE_X: code=7; break;
+        case KeyEvent.KEYCODE_P: code=35; break;
+        case KeyEvent.KEYCODE_ENTER: code=36; break;
+        case KeyEvent.KEYCODE_TAB: code=48; break;
+        case KeyEvent.KEYCODE_SPACE: code=49; break;
+        case KeyEvent.KEYCODE_ESCAPE: code=53; break;
+        case KeyEvent.KEYCODE_F10: case KeyEvent.KEYCODE_MENU: code=240; break;
+        default: return super.dispatchKeyEvent(e);
+        }
+        if (e.getRepeatCount()==0) event(4,code,down?1:0,e.getEventTime());
+        return true;
+    }
+    @Override public boolean onGenericMotionEvent(MotionEvent e) {
+        if (!e.isFromSource(InputDevice.SOURCE_JOYSTICK)) return super.onGenericMotionEvent(e);
+        float x=e.getAxisValue(MotionEvent.AXIS_X), y=e.getAxisValue(MotionEvent.AXIS_Y);
+        float hx=e.getAxisValue(MotionEvent.AXIS_HAT_X), hy=e.getAxisValue(MotionEvent.AXIS_HAT_Y);
+        int stick=(x<-.31f || hx<0?1:0)|(x>.31f || hx>0?2:0)|(y>.31f || hy>0?4:0)|(y<-.31f || hy<0?8:0);
+        pads.set(e.getDeviceId(),-1,stick);
+        sendPad(e.getEventTime());
+        return true;
+    }
+}
