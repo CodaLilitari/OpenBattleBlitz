@@ -66,6 +66,7 @@ class ProjectMetadataTest(unittest.TestCase):
             "raven-summon.png": (600, 400),
             "setup.png": (800, 552),
             "quick-settings.png": (1280, 720),
+            "android-setup.png": (2204, 1080),
             "robin-vs-jinx-hd.png": (1200, 800),
         }
         self.assertEqual(files, {"docs/screenshots/" + name for name in dimensions})

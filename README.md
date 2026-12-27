@@ -31,6 +31,13 @@ On desktop, keep `recipes` beside the player. Browse to the ZIP or `game.dcr`, d
   <a href="docs/setup.md"><img src="docs/screenshots/setup.png" width="650" alt="OpenBattleBlitz first-run window with an example ZIP and both optional packs selected"></a>
 </p>
 
+<details>
+<summary>See first run on Android</summary>
+
+<a href="docs/android.md"><img src="docs/screenshots/android-setup.png" width="720" alt="Android landscape setup with HD picture and sound on and Choose ZIP and play"></a>
+
+</details>
+
 Subsequent desktop launches go straight to the game. Change saved options with **Setup-and-Play.cmd** or `./OpenBattleBlitz --setup`. On Android use the launcher's **Play** button after the first import. See the [setup guide](docs/setup.md) for supported files, storage, repair and console commands.
 
 For one desktop session, pass a ZIP, `game.dcr` or game directory directly. This bypasses saved packs and labels modified game data in the title. The loader reads `Dirapi.dll` as palette data.
@@ -121,7 +128,8 @@ Run `make test` without game data. The [verification guide](docs/verification.md
 | What we checked locally | Result |
 |---|---|
 | 26 recordings against the [instrumented original Projector](https://github.com/kodycode/tt-battle-blitz-port/blob/d59b3822d91453d255cc046413d1a77c1bb3e8f5/docs/VERIFICATION.md) | All 68,334 ticks matched on score frame, virtual time, RNG and stage hash on Windows and Linux in both bytecode and static builds. |
-| Four additional recordings with changed seeds, pause input and short taps | All four builds matched the original on 13,078 more ticks. |
+| Four additional recordings with changed seeds, pause input and short taps | All four desktop builds matched the original on 13,078 more ticks. |
+| Android ARM64 and x86-64 native [headless checks](docs/verification.md#animation-and-platform-checks) | Both matched the same four original-player fields for all 81,412 ticks. The emulator test separately checks the first-run interface. |
 | Outcomes from the [browser port](https://github.com/kodycode/tt-battle-blitz-port/tree/d59b3822d91453d255cc046413d1a77c1bb3e8f5) | 274 gameplay checkpoints passed. Its clock is one millisecond early on 10,240 ticks compared with the original. |
 | Separate tests with the original player’s sound enabled | The mixer matched all 14 measured loop periods and both volume fades. These tests cover repeat timing and level changes. |
 

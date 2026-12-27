@@ -2,6 +2,8 @@
 
 [Download the signed APK](https://github.com/CodaLilitari/OpenBattleBlitz/releases/latest/download/OpenBattleBlitz-android.apk) for Android 8.0 or newer. One APK covers 64-bit ARM (`arm64-v8a`) and Intel/AMD (`x86_64`). You also need your original `ttbattleblitz.zip`.
 
+![Android setup with both HD options on and a button to choose your ZIP](screenshots/android-setup.png)
+
 ## First run
 
 1. Save the ZIP where the system document picker can open it. Leave the archive intact. The Android importer accepts one ZIP up to 64 MiB.

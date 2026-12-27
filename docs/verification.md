@@ -154,6 +154,8 @@ With both generated packs selected, Windows and Linux bytecode and static runner
 
 The [setup screenshot](screenshots/setup.png) shows the Linux GTK window with an example path and both switches at their fresh-install defaults. The [quick settings screenshot](screenshots/quick-settings.png) shows the running SDL2 player at 1280×720 with both HD packs loaded. The menu freezes the game clock while it is open.
 
+The [Android setup screen](screenshots/android-setup.png) comes from the [API 34 emulator check](https://github.com/CodaLilitari/OpenBattleBlitz/actions/runs/52079698363). The test drew the app's own view at 2204×1080 before any ZIP selection. It ran without original files. In a separate private run, both Android architectures matched the same 81,412 controlled ticks on score frame, virtual milliseconds, RNG state and stage hash. Both also passed the 274 gameplay checkpoints and matched the desktop port's 30 HD mix receipts. ARM64 used QEMU user mode and x86-64 ran directly on Linux. These checks do not measure phone performance.
+
 ## Sound loop checks
 
 Sound is disabled in the controlled Projector replays. For a separate measurement we ran the unmodified Windows Projector from the reference package under Wine on a private virtual display, with a paced 44,100 Hz stereo output. No game clock, random state or game outcomes were supplied to that player. A calibration pulse train checked output pacing. The measurement concerns **repeat periods**. It does not establish the timing of every effect or the sound heard at a speaker.
