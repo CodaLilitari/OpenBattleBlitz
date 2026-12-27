@@ -156,6 +156,10 @@ The [setup screenshot](screenshots/setup.png) shows the Linux GTK window with an
 
 The [Android setup screen](screenshots/android-setup.png) comes from the [API 34 emulator check](https://github.com/CodaLilitari/OpenBattleBlitz/actions/runs/52079698363). The test drew the app's own view at 2204×1080 before any ZIP selection. It ran without original files. In a separate private run, both Android architectures matched the same 81,412 controlled ticks on score frame, virtual milliseconds, RNG state and stage hash. Both also passed the 274 gameplay checkpoints and matched the desktop port's 30 HD mix receipts. ARM64 used QEMU user mode and x86-64 ran directly on Linux. These checks do not measure phone performance.
 
+A separate private test ran the app on an Android 8.0 (API 26) x86-64 emulator at 1280×720. It supplied the original ZIP directly to the document result handler, built both packs, opened quick settings with a simulated right stick click, switched the panels by touch, resumed with Back and returned to setup. It then relaunched with both packs off. This exercises the import after selection. The system file picker and physical hardware remain untested.
+
+The player requests an RGBA8888 surface. Without that request the emulator reduced the stage to 32 red, 64 green and 32 blue levels. A PixelCopy capture of the HD title after the fix contained 253 red, 248 green and 250 blue levels inside the stage. The test waits for visible stage content or the menu header and selection colors before saving a frame. It excludes the side panels from its color check.
+
 ## Sound loop checks
 
 Sound is disabled in the controlled Projector replays. For a separate measurement we ran the unmodified Windows Projector from the reference package under Wine on a private virtual display, with a paced 44,100 Hz stereo output. No game clock, random state or game outcomes were supplied to that player. A calibration pulse train checked output pacing. The measurement concerns **repeat periods**. It does not establish the timing of every effect or the sound heard at a speaker.

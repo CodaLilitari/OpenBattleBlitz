@@ -10,6 +10,7 @@ import android.os.Looper;
 import android.os.SystemClock;
 import android.view.KeyEvent;
 import android.view.PixelCopy;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.CompoundButton;
@@ -54,20 +55,55 @@ final class LocalPlay {
             content().dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_UP,code));
         });
     }
-    private void capture(GameSurface view,String name) throws Exception {
-        // Copy only the app's game surface.
+    private void tap(GameSurface view,int x,int y) {
+        test.runOnMainSync(() -> {
+            InputMap m=new InputMap(view.getWidth(),view.getHeight());
+            long start=SystemClock.uptimeMillis();
+            for (int action:new int[]{MotionEvent.ACTION_DOWN,MotionEvent.ACTION_UP}) {
+                MotionEvent e=MotionEvent.obtain(start,start+action,action,
+                        m.left+m.width*x/600f,m.top+m.height*y/400f,0);
+                try { view.dispatchTouchEvent(e); } finally { e.recycle(); }
+            }
+        });
+    }
+    private int at(Bitmap image,InputMap m,int x,int y) {
+        return image.getPixel(m.left+m.width*x/600,m.top+m.height*y/400);
+    }
+    private boolean rendered(Bitmap frame,boolean settings) {
+        InputMap m=new InputMap(frame.getWidth(),frame.getHeight());
+        boolean panel=at(frame,m,345,51)==0xff4ce8dc && at(frame,m,100,24)==0xff4ce8dc &&
+                at(frame,m,300,78)==0xffffce45;
+        if (settings || panel) return settings && panel;
+        // Exclude gutters, buttons and introductory blank frames. More than
+        // 32 red levels catches a 16-bit RGB565 surface in the final picture.
+        int w=m.width*3/4,h=m.height*3/4;
+        int[] center=new int[w*h];
+        frame.getPixels(center,0,w,m.left+m.width/8,m.top+m.height/8,w,h);
+        boolean[] seen=new boolean[256];
+        int count=0;
+        for (int y=0;y<h;y+=5) for (int x=0;x<w;x+=5) {
+            int r=(center[y*w+x]>>16)&255;
+            if (!seen[r]) { seen[r]=true; ++count; }
+        }
+        return count>32;
+    }
+    private void capture(GameSurface view,String name,boolean settings) throws Exception {
+        // The compositor can return an earlier buffer even after posting.
+        // Copy only this surface and wait for the requested picture.
         Bitmap frame=Bitmap.createBitmap(view.getWidth(),view.getHeight(),Bitmap.Config.ARGB_8888);
-        CountDownLatch latch=new CountDownLatch(1);
-        int[] status={-1};
-        test.runOnMainSync(() -> PixelCopy.request(view,frame,(code)-> {
-            status[0]=code;
-            latch.countDown();
-        },new Handler(Looper.getMainLooper())));
-        require(latch.await(30,TimeUnit.SECONDS) && status[0]==PixelCopy.SUCCESS,"stage copy "+status[0]);
-        java.util.HashSet<Integer> colors=new java.util.HashSet<>();
-        for (int y=0;y<frame.getHeight();y+=6)
-            for (int x=0;x<frame.getWidth();x+=6) colors.add(frame.getPixel(x,y));
-        require(colors.size()>12,"empty stage");
+        long until=SystemClock.uptimeMillis()+120000;
+        while (true) {
+            CountDownLatch latch=new CountDownLatch(1);
+            int[] status={-1};
+            test.runOnMainSync(() -> PixelCopy.request(view,frame,(code)-> {
+                status[0]=code;
+                latch.countDown();
+            },new Handler(Looper.getMainLooper())));
+            require(latch.await(30,TimeUnit.SECONDS),"stage copy timeout");
+            if (status[0]==PixelCopy.SUCCESS && rendered(frame,settings)) break;
+            require(SystemClock.uptimeMillis()<until,"missing full-color "+name+" status "+status[0]);
+            SystemClock.sleep(440);
+        }
         try (FileOutputStream out=new FileOutputStream(new File(external,name+".png"))) {
             require(frame.compress(Bitmap.CompressFormat.PNG,100,out),"stage capture");
         }
@@ -83,22 +119,16 @@ final class LocalPlay {
         require(RuntimeBridge.installed(home.getPath())==7,"both packs should be installed");
         GameSurface[] view={null};
         test.runOnMainSync(() -> view[0]=(GameSurface)content());
-        java.lang.reflect.Field field=GameSurface.class.getDeclaredField("state");
-        field.setAccessible(true);
-        BooleanSupplier menu=() -> {
-            try { return (field.getInt(view[0])&RuntimeBridge.MENU)!=0; }
-            catch (IllegalAccessException e) { throw new AssertionError(e); }
-        };
-        waitFor("first frame",() -> {
-            try { return (field.getInt(view[0])&RuntimeBridge.HD)!=0; }
-            catch (IllegalAccessException e) { throw new AssertionError(e); }
-        });
-        SystemClock.sleep(4500);
-        capture(view[0],"local-stage");
+        BooleanSupplier menu=() -> (view[0].presentedState()&RuntimeBridge.MENU)!=0;
+        waitFor("first frame",() -> (view[0].presentedState()&RuntimeBridge.HD)!=0);
+        capture(view[0],"local-stage",false);
         key(KeyEvent.KEYCODE_BUTTON_THUMBR);
         waitFor("controller menu",menu);
-        SystemClock.sleep(1100);
-        capture(view[0],"local-settings");
+        capture(view[0],"local-settings",true);
+        tap(view[0],310,236); // side panels
+        waitFor("touch to black",() -> (view[0].presentedState()&RuntimeBridge.PANELS)==0);
+        tap(view[0],310,236);
+        waitFor("touch to skyline",() -> (view[0].presentedState()&RuntimeBridge.PANELS)!=0);
         test.runOnMainSync(app::onBackPressed);
         waitFor("resume",() -> !menu.getAsBoolean());
         test.runOnMainSync(app::onBackPressed);
@@ -117,5 +147,9 @@ final class LocalPlay {
         });
         waitFor("second launch",() -> content() instanceof GameSurface);
         require(RuntimeBridge.installed(home.getPath())==4,"both packs should be off");
+        test.runOnMainSync(() -> view[0]=(GameSurface)content());
+        waitFor("original presentation",() ->
+                (view[0].presentedState()&(RuntimeBridge.READY|RuntimeBridge.HD))==RuntimeBridge.READY);
+        capture(view[0],"local-original",false);
     }
 }

@@ -8,7 +8,7 @@
 
 1. Save the ZIP where the system document picker can open it. Leave the archive intact. The Android importer accepts one ZIP up to 64 MiB.
 2. Open `OpenBattleBlitz-android.apk`. Android may ask you to allow installs from your browser or file manager. You can turn that permission back off after installation.
-3. Start OpenBattleBlitz in landscape. **HD picture** and **HD sound** are on by default. Turn either off for the original presentation.
+3. Start OpenBattleBlitz in landscape. If Android shows its full-screen tutorial, tap **Got it** to dismiss it. **HD picture** and **HD sound** are on by default. Turn either off for the original presentation.
 4. Tap **Choose ZIP and play**. Choose your local ZIP. Setup checks the [13 required files](setup.md#which-files-count) and builds your selections on the device. You can disconnect from the network before this step.
 5. For subsequent starts tap **Play**. To change the saved packs, change the switches before tapping **Play**. Use **Import another ZIP** to replace or repair the source.
 

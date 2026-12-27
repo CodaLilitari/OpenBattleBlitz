@@ -4,6 +4,7 @@ import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
+import android.graphics.PixelFormat;
 import android.graphics.Rect;
 import android.graphics.Typeface;
 import android.os.SystemClock;
@@ -45,10 +46,13 @@ final class GameSurface extends SurfaceView implements SurfaceHolder.Callback, I
         RuntimeBridge.panel(true,margins[1]);
         setKeepScreenOn(true);
         setFocusableInTouchMode(true);
+        // Older SurfaceView defaults can quantize the composed frame to RGB565.
+        getHolder().setFormat(PixelFormat.RGBA_8888);
         getHolder().addCallback(this);
         auto=RuntimeBridge.automatic(player);
         if (auto) host.check(false);
     }
+    int presentedState() { return state; }
     void update(String s) { status=s; }
     @Override public void onInputDeviceAdded(int id) {}
     @Override public void onInputDeviceChanged(int id) {}
@@ -104,7 +108,6 @@ final class GameSurface extends SurfaceView implements SurfaceHolder.Callback, I
                 }
                 int flags=step(player,SystemClock.uptimeMillis());
                 if ((flags&READY)==0) { SystemClock.sleep(2); continue; }
-                state=flags;
                 if ((flags&QUIT)!=0) { post(host::endSession); break; }
                 boolean next=(flags&AUTOMATIC)!=0;
                 if ((flags&CHECK)!=0) post(() -> host.check(true));
@@ -116,6 +119,8 @@ final class GameSurface extends SurfaceView implements SurfaceHolder.Callback, I
                 if (c!=null) {
                     try { present(c,image,flags); }
                     finally { getHolder().unlockCanvasAndPost(c); }
+                    // Route input against the last posted frame.
+                    state=flags;
                 }
             }
         } catch (RuntimeException problem) {
