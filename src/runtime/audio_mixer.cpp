@@ -1,10 +1,41 @@
 #include "audio_mixer.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <limits>
 
 namespace bb {
+namespace {
+
+// DirectSound requests from the original Projector use whole decibels,
+// rounded toward greater attenuation. Keep the 0..255 value visible to
+// Lingo. Precompute the linear multipliers outside the audio callback.
+const auto volumeGain = [] {
+    std::array<double, 256> gains{}; // volume zero is silence
+    for (size_t i = 1; i < gains.size(); ++i) {
+        const double db = std::floor(20.0 * std::log10(double(i) / 255.0));
+        gains[i] = std::pow(10.0, db / 20.0);
+    }
+    return gains;
+}();
+
+// The Projector repeats at a whole-millisecond duration, rounded to the
+// nearest output frame, then advanced to a complete source sample. Keeping
+// every decoded tail sample makes the next repetition drift later each time.
+// See docs/verification.md for measured periods and limits of this model.
+size_t playbackFrames(const SoundData& sound) {
+    const auto full = sound.pcm.size();
+    if (!sound.loop || sound.sampleRate <= 0 || sound.sampleCount <= 0) return full;
+    constexpr int64_t rate = AudioMixer::kOutputRate;
+    const int64_t ms = int64_t(sound.sampleCount) * 1000 / sound.sampleRate;
+    if (!ms) return full;
+    const int64_t frames = (ms * rate + 500) / 1000;
+    const auto samples = size_t((frames * sound.sampleRate + rate - 1) / rate);
+    return std::min(samples, full);
+}
+
+} // namespace
 
 AudioMixer::AudioMixer() {
     reset();
@@ -19,6 +50,18 @@ void AudioMixer::reset() {
 
 void AudioMixer::setVirtualClock(bool enabled, double nowMs) {
     std::lock_guard<std::mutex> lock(mutex_);
+    if (enabled && !virtualMode_) {
+        // A live device can disappear mid-effect. Carry the mixer position
+        // over to the game clock so sound().isBusy keeps its meaning.
+        for (int i = 1; i <= kChannels; ++i) {
+            auto& c = ch_[i];
+            if (!c.playing || !c.sound) continue;
+            const double remaining = std::max(0.0, double(c.sound->pcm.size()) - c.samplePos);
+            const int rate = c.sound->sampleRate > 0 ? c.sound->sampleRate : 22050;
+            c.virtualBusyUntilMs = c.loop ? std::numeric_limits<double>::infinity()
+                                          : nowMs + remaining * 1000.0 / rate;
+        }
+    }
     virtualMode_ = enabled;
     virtualNowMs_ = nowMs;
 }
@@ -62,9 +105,8 @@ void AudioMixer::play(int channel, std::shared_ptr<MemberData> member) {
         }
         c.playing = true;
     } else {
-        if (!c.sound->pcm.empty()) {
-            c.playing = true;
-        }
+        c.frames = playbackFrames(*c.sound);
+        c.playing = c.frames > 0;
     }
 }
 
@@ -127,7 +169,7 @@ void AudioMixer::mixStereoS16(int16_t* out, int numFrames) {
             if (!c.playing || !c.sound || c.sound->pcm.empty()) continue;
             double step = double(c.sound->sampleRate > 0 ? c.sound->sampleRate : 22050) / double(kOutputRate);
             c.samplePos += step * double(numFrames);
-            double len = double(c.sound->pcm.size());
+            double len = double(c.frames);
             if (c.samplePos >= len) {
                 if (c.loop && len > 0.0) c.samplePos = std::fmod(c.samplePos, len);
                 else { c.playing = false; c.samplePos = 0.0; }
@@ -143,7 +185,7 @@ void AudioMixer::mixStereoS16(int16_t* out, int numFrames) {
             auto& c = ch_[i];
             if (!c.playing || !c.sound || c.sound->pcm.empty()) continue;
             const auto& pcm = c.sound->pcm;
-            const size_t n = pcm.size();
+            const size_t n = c.frames;
             const double step = double(c.sound->sampleRate > 0 ? c.sound->sampleRate : 22050) / double(kOutputRate);
 
             size_t idx0 = static_cast<size_t>(c.samplePos);
@@ -160,7 +202,7 @@ void AudioMixer::mixStereoS16(int16_t* out, int numFrames) {
             if (idx1 >= n) idx1 = c.loop ? 0 : (n - 1);
             double frac = c.samplePos - double(idx0);
             double sample = double(pcm[idx0]) + (double(pcm[idx1]) - double(pcm[idx0])) * frac;
-            acc += static_cast<int32_t>((sample * double(c.volume)) / 255.0);
+            acc += static_cast<int32_t>(sample * volumeGain[c.volume]);
 
             c.samplePos += step;
             if (c.samplePos >= double(n)) {

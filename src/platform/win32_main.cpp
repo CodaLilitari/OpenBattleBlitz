@@ -27,11 +27,13 @@
 #include "../extract/zip_reader.hpp"
 #include "../runtime/director_engine.hpp"
 #include "input_time.hpp"
+#include "live_input.hpp"
+#include "win32_gamepad.hpp"
 
 namespace {
 
 // Dynamic XInput loader (works on Win7/8/10/11 & Wine even if xinput1_4 is missing)
-using XInputGetStateFn = DWORD(WINAPI*)(DWORD, XINPUT_STATE*);
+using XInputGetStateFn = bb::XInputRead;
 XInputGetStateFn g_xinputGetState = nullptr;
 
 void initXInput() {
@@ -82,14 +84,14 @@ double nowMs() {
     return double(c.QuadPart) * 1000.0 / double(freq.QuadPart);
 }
 
-// The message queue remembers keyboard edges, but XInput only supplies a
-// snapshot. Sample a connected foreground pad during the long 30 Hz wait.
+// Keep input dispatch responsive between render deadlines. A separate
+// sampler retains XInput edges even while this thread is drawing.
 DWORD inputWaitMs(double remaining, bool connected) {
     const DWORD delay = remaining > 2.0 ? static_cast<DWORD>(remaining - 1.0) : 1;
     return connected ? std::min<DWORD>(delay, 8) : delay;
 }
 
-double keyEventMs() {
+double messageTimeMs() {
     DWORD stamp = static_cast<DWORD>(GetMessageTime());
     return bb::eventTimeMs(nowMs(), GetTickCount(), stamp);
 }
@@ -188,7 +190,7 @@ std::string autoFindDataPath() {
 class WinAudioOut {
 public:
     static constexpr int kNumBufs = 4;
-    static constexpr int kFramesPerBuf = 1024;
+    static constexpr int kFramesPerBuf = 512;
 
     bool start(bb::AudioMixer* mixer) {
         mixer_ = mixer;
@@ -203,6 +205,7 @@ public:
         wf.nAvgBytesPerSec = wf.nSamplesPerSec * wf.nBlockAlign;
 
         if (waveOutOpen(&hwo_, WAVE_MAPPER, &wf, reinterpret_cast<DWORD_PTR>(event_), 0, CALLBACK_EVENT) != MMSYSERR_NOERROR) {
+            hwo_ = nullptr;
             CloseHandle(event_);
             event_ = nullptr;
             return false;
@@ -228,13 +231,16 @@ public:
     }
 
     void stop() {
-        if (!running_.exchange(false)) return;
+        // A failed worker can already have stopped. It still owns a joinable
+        // thread and prepared device buffers until the owner collects them.
+        running_.store(false);
         if (event_) SetEvent(event_);
         if (thread_.joinable()) thread_.join();
         releaseDevice();
     }
 
     bool available() const { return running_.load(); }
+    bool lostDevice() const { return hwo_ && !available(); } // owner thread only
     ~WinAudioOut() { stop(); }
 
 private:
@@ -253,17 +259,25 @@ private:
     }
 
     void run() {
+        DWORD lastProgress = GetTickCount();
         while (running_.load()) {
-            WaitForSingleObject(event_, 50);
+            if (WaitForSingleObject(event_, 50) == WAIT_FAILED) break;
             if (!running_.load()) break;
             for (int i = 0; i < kNumBufs; ++i) {
                 if (hdr_[i].dwFlags & WHDR_DONE) {
                     if (mixer_) mixer_->mixStereoS16(pcm_[i].data(), kFramesPerBuf);
                     else std::fill(pcm_[i].begin(), pcm_[i].end(), int16_t(0));
-                    waveOutWrite(hwo_, &hdr_[i], sizeof(WAVEHDR));
+                    if (waveOutWrite(hwo_, &hdr_[i], sizeof(WAVEHDR)) != MMSYSERR_NOERROR) {
+                        running_.store(false);
+                        return;
+                    }
+                    lastProgress = GetTickCount();
                 }
             }
+            // A disconnected driver can also stop signalling buffers entirely.
+            if (GetTickCount() - lastProgress > 1000) break;
         }
+        running_.store(false);
     }
 
     bb::AudioMixer* mixer_ = nullptr;
@@ -293,10 +307,8 @@ struct AppState {
     int viewX = 0, viewY = 0, viewW = 600, viewH = 400;
     int cursorId = -1;
 
-    struct RawKeyEvent { double realMs; int macCode; bool down; };
-    std::vector<RawKeyEvent> rawKeyQueue;
-    bool liveKeys[256]{};
-    bool padKeys[256]{};
+    bb::LiveInput input;
+    bb::XInputSampler controller;
     bool quit = false;
     std::string pendingDropPath;
 
@@ -310,6 +322,13 @@ struct AppState {
                       sharpPixels ? "Sharp" : "Smooth",
                       !audioOut.available() ? "No audio device" : engine->audio().isMuted() ? "Muted" : "Audio On");
         SetWindowTextW(hwnd, utf8ToUtf16(buf).c_str());
+    }
+
+    void serviceAudio() {
+        if (!audioOut.lostDevice()) return;
+        audioOut.stop();
+        engine->audio().setVirtualClock(true, engine->clockMs());
+        updateTitle();
     }
 
     void toggleFullscreen() {
@@ -363,34 +382,12 @@ struct AppState {
         return true;
     }
 
-    bool pollGamepad(double tNow) {
-        if (!g_xinputGetState) return false;
-        XINPUT_STATE st{};
-        bool connected = GetForegroundWindow() == hwnd && g_xinputGetState(0, &st) == ERROR_SUCCESS;
-        bool want[256]{};
-        if (connected) {
-            WORD b = st.Gamepad.wButtons;
-            SHORT lx = st.Gamepad.sThumbLX;
-            SHORT ly = st.Gamepad.sThumbLY;
-            constexpr SHORT dz = 10000;
-            want[123] = (b & XINPUT_GAMEPAD_DPAD_LEFT) || (lx < -dz);   // Left
-            want[124] = (b & XINPUT_GAMEPAD_DPAD_RIGHT) || (lx > dz);   // Right
-            want[126] = (b & XINPUT_GAMEPAD_DPAD_UP) || (ly > dz);      // Up
-            want[125] = (b & XINPUT_GAMEPAD_DPAD_DOWN) || (ly < -dz) ||
-                        (b & XINPUT_GAMEPAD_LEFT_SHOULDER) || (b & XINPUT_GAMEPAD_RIGHT_SHOULDER); // Down / Block
-            want[6] = (b & XINPUT_GAMEPAD_A) || (b & XINPUT_GAMEPAD_X); // Z Punch
-            want[7] = (b & XINPUT_GAMEPAD_B) || (b & XINPUT_GAMEPAD_Y); // X Kick
-            want[35] = (b & XINPUT_GAMEPAD_START) != 0;                 // P Pause
-            want[53] = (b & XINPUT_GAMEPAD_BACK) != 0;                  // Esc
-        }
-        const int watched[] = {123, 124, 125, 126, 6, 7, 35, 53};
-        for (int code : watched) {
-            if (want[code] != padKeys[code]) {
-                padKeys[code] = want[code];
-                if (!liveKeys[code]) rawKeyQueue.push_back({tNow, code, padKeys[code]});
-            }
-        }
-        return connected;
+    double inputStamp() {
+        // Merge controller changes through this message's original timestamp
+        // before processing keyboard ownership of the same Director key.
+        const double ms = messageTimeMs();
+        controller.drain(input, ms);
+        return ms;
     }
 
     void present(HDC hdc) {
@@ -441,9 +438,8 @@ struct AppState {
         // The current session and audio remain alive if a dropped file is rejected.
         audioOut.stop();
         engine.reset();
-        rawKeyQueue.clear();
-        std::fill(std::begin(liveKeys), std::end(liveKeys), false);
-        std::fill(std::begin(padKeys), std::end(padKeys), false);
+        controller.focus(GetForegroundWindow() == hwnd);
+        input = {};
         game = std::move(newGame);
         engine = std::make_unique<bb::DirectorEngine>(&game);
         bb::registerStaticRecompiledScripts(*engine);
@@ -511,32 +507,23 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 app->updateTitle();
                 return 0;
             }
-            int mac = vkToMacCode(wp);
-            if (mac >= 0 && !app->liveKeys[mac]) {
-                app->liveKeys[mac] = true;
-                if (!app->padKeys[mac]) app->rawKeyQueue.push_back({keyEventMs(), mac, true});
-            }
+            app->input.keyboard(vkToMacCode(wp), true, app->inputStamp());
             return 0;
         }
         case WM_KEYUP: {
             if (!app) break;
-            int mac = vkToMacCode(wp);
-            if (mac >= 0 && app->liveKeys[mac]) {
-                app->liveKeys[mac] = false;
-                if (!app->padKeys[mac]) app->rawKeyQueue.push_back({keyEventMs(), mac, false});
-            }
+            app->input.keyboard(vkToMacCode(wp), false, app->inputStamp());
             return 0;
         }
+        case WM_SETFOCUS:
+            if (app) app->controller.focus(true);
+            break;
         case WM_KILLFOCUS: {
             if (!app) break;
-            double t = nowMs();
-            for (int c = 0; c < 256; ++c) {
-                if (app->liveKeys[c] || app->padKeys[c]) {
-                    app->liveKeys[c] = false;
-                    app->padKeys[c] = false;
-                    app->rawKeyQueue.push_back({t, c, false});
-                }
-            }
+            const double ms = nowMs();
+            app->controller.drain(app->input, ms);
+            app->controller.focus(false);
+            app->input.release(ms);
             return 0;
         }
         case WM_MOUSEMOVE: {
@@ -544,8 +531,8 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             int sx = -1, sy = -1;
             int cx = static_cast<int>(static_cast<int16_t>(LOWORD(lp)));
             int cy = static_cast<int>(static_cast<int16_t>(HIWORD(lp)));
-            if (app->clientToStage(cx, cy, sx, sy)) app->engine->setMousePos(sx, sy);
-            else app->engine->setMousePos(-1, -1);
+            app->clientToStage(cx, cy, sx, sy);
+            app->input.mouse(bb::MouseEvent::Type::Move, sx, sy, app->inputStamp());
             return 0;
         }
         case WM_LBUTTONDOWN: {
@@ -555,7 +542,7 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             int cx = static_cast<int>(static_cast<int16_t>(LOWORD(lp)));
             int cy = static_cast<int>(static_cast<int16_t>(HIWORD(lp)));
             if (app->clientToStage(cx, cy, sx, sy)) {
-                app->engine->queueMouseEvent(bb::MouseEvent::Type::Down, sx, sy);
+                app->input.mouse(bb::MouseEvent::Type::Down, sx, sy, app->inputStamp());
             }
             return 0;
         }
@@ -566,7 +553,7 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             int cx = static_cast<int>(static_cast<int16_t>(LOWORD(lp)));
             int cy = static_cast<int>(static_cast<int16_t>(HIWORD(lp)));
             app->clientToStage(cx, cy, sx, sy);
-            app->engine->queueMouseEvent(bb::MouseEvent::Type::Up, sx, sy);
+            app->input.mouse(bb::MouseEvent::Type::Up, sx, sy, app->inputStamp());
             return 0;
         }
         case WM_DROPFILES: {
@@ -649,11 +636,11 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int nCmdShow) {
         }
     }
 
+    app.controller.start(g_xinputGetState, nowMs);
     ShowWindow(app.hwnd, nCmdShow);
     UpdateWindow(app.hwnd);
 
-    double prevReal = nowMs();
-    double nextTickReal = prevReal;
+    bb::FrameSchedule schedule(nowMs());
 
     MSG msg{};
     while (!app.quit) {
@@ -669,32 +656,22 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int nCmdShow) {
             app.pendingDropPath.clear();
             std::string derr;
             if (app.loadData(dp, derr)) {
-                prevReal = nowMs();
-                nextTickReal = prevReal;
+                schedule = bb::FrameSchedule(nowMs());
             } else {
                 MessageBoxW(app.hwnd, utf8ToUtf16("Failed to load dropped file:\n" + derr).c_str(),
                             L"OpenBattleBlitz", MB_OK | MB_ICONERROR);
             }
         }
 
+        app.serviceAudio();
         double curReal = nowMs();
-        const bool padConnected = app.pollGamepad(curReal);
+        const bool padConnected = app.controller.drain(app.input, curReal);
 
-        if (curReal >= nextTickReal && app.engine) {
-            const int tick = app.engine->frameTickCount();
-            const double prevGame = bb::DirectorEngine::frameTimeMs(tick);
+        const int tick = app.engine->frameTickCount();
+        const double nextTickReal = schedule.deadline(tick, curReal);
+        if (curReal >= nextTickReal) {
             const double gameClock = bb::DirectorEngine::frameTimeMs(tick + 1);
-            double span = std::max(1.0, curReal - prevReal);
-
-            std::vector<bb::KeyTransition> kts;
-            kts.reserve(app.rawKeyQueue.size());
-            for (const auto& ev : app.rawKeyQueue) {
-                double frac = std::clamp((ev.realMs - prevReal) / span, 0.0, 1.0);
-                kts.push_back({std::lerp(prevGame, gameClock, frac), ev.macCode, ev.down});
-            }
-            app.rawKeyQueue.clear();
-            prevReal = curReal;
-
+            auto kts = app.input.take(*app.engine, nextTickReal);
             app.engine->runTick(gameClock, kts);
 
             if (!app.engine->stage().lastUpdateRegion().empty()) {
@@ -702,9 +679,6 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int nCmdShow) {
                 app.present(hdc);
                 ReleaseDC(app.hwnd, hdc);
             }
-
-            nextTickReal += bb::DirectorEngine::kFrameMs;
-            if (curReal - nextTickReal > 200.0) nextTickReal = curReal;
         } else {
             double waitMs = nextTickReal - curReal;
             Sleep(inputWaitMs(waitMs, padConnected));

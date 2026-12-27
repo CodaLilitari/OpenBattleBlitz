@@ -13,6 +13,7 @@
 #include "../extract/zip_reader.hpp"
 #include "../runtime/director_engine.hpp"
 #include "input_time.hpp"
+#include "sdl_controller.hpp"
 
 namespace {
 
@@ -114,88 +115,74 @@ int main(int argc, char** argv) {
     want.userdata = &engine.audio();
     SDL_AudioDeviceID adev = SDL_InitSubSystem(SDL_INIT_AUDIO) == 0
                              ? SDL_OpenAudioDevice(nullptr, 0, &want, &have, 0) : 0;
+    auto silentTiming = [&]() {
+        if (adev) SDL_CloseAudioDevice(adev); // finish any callback before changing clocks
+        adev = 0;
+        engine.audio().setVirtualClock(true, engine.clockMs());
+        SDL_SetWindowTitle(win, (title + " [No audio device]").c_str());
+    };
     if (!adev) {
         std::fprintf(stderr, "Audio unavailable, using virtual timing: %s\n", SDL_GetError());
-        engine.audio().setVirtualClock(true, 0.0);
+        silentTiming();
     }
     engine.startMovie();
     if (adev) SDL_PauseAudioDevice(adev, 0);
 
     bool running = true;
     bool fullscreen = false;
-    bool liveKeys[256]{};
-    struct RawKey { double ms; int mac; bool down; };
-    std::vector<RawKey> rawKeys;
-
-    double prevReal = double(SDL_GetTicks64());
-    double nextTick = prevReal;
+    bb::LiveInput input;
+    bb::SdlController controller;
+    bb::FrameSchedule schedule{double(SDL_GetTicks64())};
 
     while (running) {
         SDL_Event ev;
         while (SDL_PollEvent(&ev)) {
+            const auto stamp = SDL_GetTicks64();
+            const double ms = bb::eventTimeMs(double(stamp), uint32_t(stamp), ev.common.timestamp);
             if (ev.type == SDL_QUIT) running = false;
-            else if (ev.type == SDL_KEYDOWN && !ev.key.repeat) {
+            else if (ev.type == SDL_AUDIODEVICEREMOVED && !ev.adevice.iscapture &&
+                     adev && ev.adevice.which == adev) {
+                std::fprintf(stderr, "Audio device lost, using virtual timing\n");
+                silentTiming();
+            } else if (ev.type == SDL_KEYDOWN && !ev.key.repeat) {
                 if (ev.key.keysym.sym == SDLK_F11) {
                     fullscreen = !fullscreen;
                     SDL_SetWindowFullscreen(win, fullscreen ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0);
                 } else if (ev.key.keysym.sym == SDLK_F5) {
                     engine.audio().setMuted(!engine.audio().isMuted());
                 } else {
-                    int mac = sdlScancodeToMac(ev.key.keysym.scancode);
-                    if (mac >= 0 && !liveKeys[mac]) {
-                        liveKeys[mac] = true;
-                        auto now = SDL_GetTicks64();
-                        rawKeys.push_back({bb::eventTimeMs(double(now), uint32_t(now), ev.key.timestamp), mac, true});
-                    }
+                    input.keyboard(sdlScancodeToMac(ev.key.keysym.scancode), true, ms);
                 }
             } else if (ev.type == SDL_KEYUP) {
-                int mac = sdlScancodeToMac(ev.key.keysym.scancode);
-                if (mac >= 0 && liveKeys[mac]) {
-                    liveKeys[mac] = false;
-                    auto now = SDL_GetTicks64();
-                    rawKeys.push_back({bb::eventTimeMs(double(now), uint32_t(now), ev.key.timestamp), mac, false});
-                }
-            } else if (ev.type == SDL_WINDOWEVENT && ev.window.event == SDL_WINDOWEVENT_FOCUS_LOST) {
-                for (int code = 0; code < 256; ++code) {
-                    if (liveKeys[code]) rawKeys.push_back({double(SDL_GetTicks64()), code, false});
-                    liveKeys[code] = false;
-                }
+                input.keyboard(sdlScancodeToMac(ev.key.keysym.scancode), false, ms);
             } else if (ev.type == SDL_MOUSEMOTION) {
-                engine.setMousePos(ev.motion.x, ev.motion.y);
+                input.mouse(bb::MouseEvent::Type::Move, ev.motion.x, ev.motion.y, ms);
             } else if (ev.type == SDL_MOUSEBUTTONDOWN && ev.button.button == SDL_BUTTON_LEFT) {
-                engine.queueMouseEvent(bb::MouseEvent::Type::Down, ev.button.x, ev.button.y);
+                input.mouse(bb::MouseEvent::Type::Down, ev.button.x, ev.button.y, ms);
             } else if (ev.type == SDL_MOUSEBUTTONUP && ev.button.button == SDL_BUTTON_LEFT) {
-                engine.queueMouseEvent(bb::MouseEvent::Type::Up, ev.button.x, ev.button.y);
+                input.mouse(bb::MouseEvent::Type::Up, ev.button.x, ev.button.y, ms);
+            } else {
+                controller.handle(ev, input, ms);
             }
         }
 
-        double now = double(SDL_GetTicks64());
+        const double now = double(SDL_GetTicks64());
+        const int tick = engine.frameTickCount();
+        const double nextTick = schedule.deadline(tick, now);
         if (now >= nextTick) {
-            const int tick = engine.frameTickCount();
-            const double prevGame = bb::DirectorEngine::frameTimeMs(tick);
             const double gameClock = bb::DirectorEngine::frameTimeMs(tick + 1);
-            double span = std::max(1.0, now - prevReal);
-            std::vector<bb::KeyTransition> kts;
-            for (const auto& rk : rawKeys) {
-                double frac = std::clamp((rk.ms - prevReal) / span, 0.0, 1.0);
-                kts.push_back({std::lerp(prevGame, gameClock, frac), rk.mac, rk.down});
-            }
-            rawKeys.clear();
-            prevReal = now;
-
+            auto kts = input.take(engine, nextTick);
             engine.runTick(gameClock, kts);
             SDL_UpdateTexture(tex, nullptr, engine.stage().framebuffer().data(), sw * 4);
             SDL_RenderClear(ren);
             SDL_RenderCopy(ren, tex, nullptr, nullptr);
             SDL_RenderPresent(ren);
-
-            nextTick += bb::DirectorEngine::kFrameMs;
-            if (now - nextTick > 200.0) nextTick = now;
         } else {
             SDL_Delay(1);
         }
     }
 
+    controller.close();
     if (adev) SDL_CloseAudioDevice(adev);
     SDL_DestroyTexture(tex);
     SDL_DestroyRenderer(ren);

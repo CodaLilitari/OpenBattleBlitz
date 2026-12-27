@@ -1,13 +1,217 @@
 // Synthetic Windows presentation and input tests. No game, visible windows,
 // desktop pixels, system input or sound device needed.
+#define UNICODE
+#define _UNICODE
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
+#include <windows.h>
+#include <mmsystem.h>
+
+// Only this translation unit replaces WinMM. The real worker, event and
+// release path run against four synthetic headers and no audio hardware.
+namespace stream {
+enum Failure { None, Open, Prepare, Queue, Refill, Stall };
+Failure fail = None;
+int prepares = 0, writes = 0, resets = 0, releases = 0, closes = 0;
+HANDLE signal = nullptr;
+WAVEHDR* first = nullptr;
+MMRESULT open(LPHWAVEOUT out, UINT, LPCWAVEFORMATEX, DWORD_PTR callback, DWORD_PTR, DWORD) {
+    if (fail == Open) return MMSYSERR_NODRIVER;
+    *out = reinterpret_cast<HWAVEOUT>(1);
+    signal = reinterpret_cast<HANDLE>(callback);
+    return MMSYSERR_NOERROR;
+}
+MMRESULT prepare(HWAVEOUT, LPWAVEHDR header, UINT) {
+    if (++prepares == 2 && fail == Prepare) return MMSYSERR_ERROR;
+    if (prepares == 1) first = header;
+    return MMSYSERR_NOERROR;
+}
+MMRESULT write(HWAVEOUT, LPWAVEHDR header, UINT) {
+    ++writes;
+    if ((fail == Queue && writes == 2) || (fail == Refill && writes > 4))
+        return MMSYSERR_ERROR;
+    header->dwFlags &= ~WHDR_DONE;
+    if (writes == 4 && fail == Refill) {
+        first->dwFlags |= WHDR_DONE;
+        SetEvent(signal);
+    }
+    return MMSYSERR_NOERROR;
+}
+MMRESULT reset(HWAVEOUT) { ++resets; return 0; }
+MMRESULT unprepare(HWAVEOUT, LPWAVEHDR, UINT) { ++releases; return 0; }
+MMRESULT close(HWAVEOUT) { ++closes; return 0; }
+}
+#define waveOutOpen stream::open
+#define waveOutPrepareHeader stream::prepare
+#define waveOutWrite stream::write
+#define waveOutReset stream::reset
+#define waveOutUnprepareHeader stream::unprepare
+#define waveOutClose stream::close
+#undef NOMINMAX
 #include "platform/win32_main.cpp"
+#undef waveOutOpen
+#undef waveOutPrepareHeader
+#undef waveOutWrite
+#undef waveOutReset
+#undef waveOutUnprepareHeader
+#undef waveOutClose
 
 #include <stdexcept>
 
 namespace {
 
-void check(bool ok) {
-    if (!ok) throw std::runtime_error("Windows test setup failed");
+void checkAt(bool ok, int line, const char* expression) {
+    if (!ok) throw std::runtime_error("Windows test line " + std::to_string(line) + " failed: " + expression);
+}
+#define check(expr) checkAt(bool(expr), __LINE__, #expr)
+
+void testAudio(AppState& app) {
+    for (auto error : {stream::Open, stream::Prepare, stream::Queue, stream::Refill, stream::Stall, stream::None}) {
+        stream::fail = error;
+        stream::prepares = stream::writes = stream::resets = stream::releases = stream::closes = 0;
+        const bool lose = error == stream::Refill || error == stream::Stall;
+        const bool ok = app.audioOut.start(&app.engine->audio());
+        check(ok == (lose || error == stream::None));
+        if (lose) {
+            const DWORD start = GetTickCount();
+            while (app.audioOut.available() && GetTickCount() - start < 3000) Sleep(2);
+            check(!app.audioOut.available() && app.audioOut.lostDevice());
+            app.serviceAudio();
+            check(!app.audioOut.lostDevice() && stream::closes == 1);
+            wchar_t title[256] = {};
+            GetWindowTextW(app.hwnd, title, 256);
+            check(std::wstring(title).find(L"No audio device") != std::wstring::npos);
+        }
+        app.audioOut.stop();
+        app.audioOut.stop();
+        check(!app.audioOut.available());
+        int prepared = error == stream::Open ? 0 : error == stream::Prepare ? 1 :
+                       error == stream::Queue ? 2 : WinAudioOut::kNumBufs;
+        check(stream::releases == prepared);
+        check(stream::resets == int(error != stream::Open) && stream::closes == stream::resets);
+        if (error == stream::Refill) check(stream::writes == WinAudioOut::kNumBufs + 1);
+    }
+}
+
+void testQueuedInput(AppState& app) {
+    // A private message queue is enough to exercise GetMessageTime without
+    // sending system input or relying on a real foreground window.
+    WNDCLASSW wc{};
+    wc.lpfnWndProc = wndProc;
+    wc.lpszClassName = L"OpenBattleBlitzQueueTest";
+    wc.hInstance = GetModuleHandleW(nullptr);
+    check(RegisterClassW(&wc));
+    HWND dest = CreateWindowExW(0, wc.lpszClassName, L"", 0, 0, 0, 0, 0, HWND_MESSAGE,
+                                nullptr, wc.hInstance, nullptr);
+    check(dest);
+    check(PostMessageW(dest, WM_KEYDOWN, 'P', 0));
+    Sleep(75);
+    check(PostMessageW(dest, WM_KEYUP, 'P', 0));
+    Sleep(45);
+    MSG msg{};
+    DWORD stamps[2]{};
+    int n = 0;
+    while (PeekMessageW(&msg, dest, WM_KEYDOWN, WM_KEYUP, PM_REMOVE)) {
+        check(n < 2);
+        stamps[n++] = msg.time;
+        DispatchMessageW(&msg);
+    }
+    check(n == 2);
+    double now = nowMs();
+    DWORD mid = stamps[0] + (stamps[1] - stamps[0]) / 2;
+    auto press = app.input.take(*app.engine, bb::eventTimeMs(now, GetTickCount(), mid));
+    auto release = app.input.take(*app.engine, now);
+    check(press.size() == 1 && press[0].down && press[0].macCode == 35);
+    check(release.size() == 1 && !release[0].down && release[0].macCode == 35);
+    check(DestroyWindow(dest));
+    check(UnregisterClassW(wc.lpszClassName, wc.hInstance));
+}
+
+DWORD activeSlot = 2;
+WORD held = XINPUT_GAMEPAD_START;
+DWORD WINAPI readPad(DWORD index, XINPUT_STATE* state) {
+    if (index != activeSlot) return ERROR_DEVICE_NOT_CONNECTED;
+    state->Gamepad.wButtons = held;
+    return ERROR_SUCCESS;
+}
+
+void testPad(AppState& app) {
+    bb::XInputDevice device;
+    bb::XInputQueue queue;
+    auto poll = [&](double stamp) {
+        queue.push(device.read(readPad), stamp);
+        return queue.drain(app.input, stamp);
+    };
+    check(poll(0));
+    auto start = app.input.take(*app.engine, 1);
+    check(start.size() == 1 && start[0].macCode == 35 && start[0].down);
+    activeSlot = 3;
+    held = XINPUT_GAMEPAD_X;
+    check(poll(10));
+    auto change = app.input.take(*app.engine, 11);
+    check(change.size() == 2);
+    app.input.keyboard(6, true, 12);
+    activeSlot = XUSER_MAX_COUNT;
+    check(!poll(18));
+    check(app.input.take(*app.engine, 19).empty());
+    app.input.keyboard(6, false, 22);
+    auto up = app.input.take(*app.engine, 24);
+    check(up.size() == 1 && !up[0].down && up[0].macCode == 6);
+    activeSlot = 0;
+    held = XINPUT_GAMEPAD_LEFT_SHOULDER;
+    check(poll(1100));
+    app.input.release(1110);
+    auto lost = app.input.take(*app.engine, 1111);
+    check(lost.size() == 2 && lost.front().macCode == 125 && !lost.back().down);
+}
+
+// The renderer never pumps input while this worker observes a whole tap.
+std::atomic<WORD> asynchronousButtons{0};
+HANDLE observed = nullptr;
+DWORD WINAPI asynchronousRead(DWORD slot, XINPUT_STATE* out) {
+    if (slot != 0) return ERROR_DEVICE_NOT_CONNECTED;
+    out->Gamepad.wButtons = asynchronousButtons.load();
+    SetEvent(observed);
+    return ERROR_SUCCESS;
+}
+
+void testIndependentSampling(AppState& app) {
+    observed = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+    check(observed);
+    {
+        bb::XInputSampler sampler;
+        sampler.start(asynchronousRead, nowMs);
+        sampler.focus(true);
+        // Allow for an old wakeup, an in-flight read, a new read, and the
+        // next iteration proving the prior read was delivered to the queue.
+        auto waitForQueuedSample = [] {
+            for (int i = 0; i < 4; ++i)
+                check(WaitForSingleObject(observed, 2000) == WAIT_OBJECT_0);
+        };
+        asynchronousButtons = XINPUT_GAMEPAD_B;
+        waitForQueuedSample();
+        asynchronousButtons = 0;
+        waitForQueuedSample();
+        const double end = nowMs();
+        check(sampler.drain(app.input, end));
+        auto tap = app.input.take(*app.engine, end);
+        check(tap.size() == 2 && tap[0].macCode == 7 && tap[0].down && !tap[1].down);
+        asynchronousButtons = XINPUT_GAMEPAD_A;
+        waitForQueuedSample();
+        sampler.focus(false);
+        check(!sampler.drain(app.input, nowMs()));
+        check(app.input.take(*app.engine, nowMs()).empty());
+        sampler.focus(true);
+        waitForQueuedSample();
+        check(sampler.drain(app.input, nowMs()));
+        auto focus = app.input.take(*app.engine, nowMs());
+        check(focus.size() == 1 && focus[0].macCode == 6 && focus[0].down);
+        wndProc(app.hwnd, WM_KILLFOCUS, 0, 0);
+        auto release = app.input.take(*app.engine, nowMs());
+        check(release.size() == 1 && release[0].macCode == 6 && !release[0].down);
+    }
+    CloseHandle(observed);
+    observed = nullptr;
 }
 
 struct Counts {
@@ -88,6 +292,10 @@ int main() {
                                   WS_POPUP, 0, 0, 600, 400, nullptr, nullptr, GetModuleHandleW(nullptr), nullptr);
         check(app.hwnd && !IsWindowVisible(app.hwnd));
         g_app = &app;
+        testQueuedInput(app);
+        testPad(app);
+        testIndependentSampling(app);
+        testAudio(app);
         Counts totals;
         const std::pair<int, int> sizes[] = {{600,400}, {1200,800}, {1201,800}, {1200,801},
             {1600,900}, {800,600}, {1280,720}, {720,1280}, {1001,701}, {1919,1079}, {320,201}};

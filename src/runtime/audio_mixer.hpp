@@ -37,6 +37,7 @@ private:
         std::shared_ptr<MemberData> member;
         std::shared_ptr<SoundData> sound;
         double samplePos = 0.0; // in source samples
+        size_t frames = 0; // playable region, including Director's loop boundary
         int volume = 255;       // 0..255
         bool playing = false;
         bool loop = false;

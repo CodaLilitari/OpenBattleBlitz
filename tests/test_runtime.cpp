@@ -17,6 +17,7 @@
 #include "../src/platform/scenario.hpp"
 #include "../src/platform/frame_comparison.hpp"
 #include "../src/platform/input_time.hpp"
+#include "../src/platform/live_input.hpp"
 
 namespace {
 
@@ -316,6 +317,56 @@ void testFrameClock() {
     CHECK(exact, "24 h of frame boundaries and 5 ms key edges match the rational clock");
 }
 
+void testLiveInput() {
+    bb::GameData game;
+    game.score.frameCount = 1;
+    bb::DirectorEngine engine(&game);
+    bb::FrameSchedule schedule(1000.0);
+    bb::LiveInput input;
+    auto tick = [&](double wallNow) {
+        const int done = engine.frameTickCount();
+        double due = schedule.deadline(done, wallNow);
+        auto events = input.take(engine, due);
+        engine.runTick(bb::DirectorEngine::frameTimeMs(done + 1), events);
+        return events;
+    };
+    CHECK(tick(1000).empty(), "first tick is immediate");
+    // Three pending deadlines at 1033.333, 1066.667 and 1100 ms. Draining
+    // everything together would apply P one tick early and lose its hold.
+    input.keyboard(35, true, 1040);
+    input.keyboard(35, false, 1087);
+    CHECK(tick(1110).empty() && !engine.isKeyPressed(35), "a delayed frame cannot take a future press");
+    auto press = tick(1110);
+    CHECK(press.size() == 1 && press.front().down && engine.isKeyPressed(35), "press at its own deadline");
+    auto release = tick(1110);
+    CHECK(release.size() == 1 && !release.front().down && !engine.isKeyPressed(35), "release after catch-up");
+    CHECK(press.size() == 1 && release.size() == 1 &&
+          std::abs(release.front().timeMs - press.front().timeMs - 47.0) < 1e-8, "preserve 47 ms hold");
+
+    input.controller(6, true, 1103);
+    input.keyboard(6, true, 1110);
+    input.controller(6, false, 1111);
+    input.keyboard(6, true, 1112);
+    input.keyboard(6, false, 1124);
+    auto tap = tick(1134);
+    CHECK(tap.size() == 2 && tap.front().down && !tap.back().down &&
+          std::abs(tap[1].timeMs - tap[0].timeMs - 21.0) < 1e-8, "merged sources preserve a 21 ms tap");
+
+    input.keyboard(0, true, 1140);
+    input.controller(0, true, 1142);
+    input.release(1148);
+    input.release(1149);
+    auto focus = tick(1167);
+    CHECK(focus.size() == 2 && focus[0].macCode == 0 && !engine.isKeyPressed(0), "focus releases a shared key once");
+
+    input.keyboard(7, true, 1168);
+    input.keyboard(7, false, 4000);
+    auto resumed = tick(4000);
+    CHECK(resumed.size() == 2 && !engine.isKeyPressed(7), "release survives a long suspension");
+    CHECK(std::abs(schedule.deadline(engine.frameTickCount(), 4000) - 4033.333333333333) < 1e-8,
+          "a long suspension does not trigger a replay burst");
+}
+
 void testCoverageAndPolling() {
     CHECK(bb::eventTimeMs(100.5, 100, 85) == 85.5, "queued key uses event timestamp");
     CHECK(bb::eventTimeMs(100, 4, 0xfffffffeU) == 94, "32-bit event clock wrap");
@@ -395,6 +446,146 @@ void testAudioMixerVirtualClock() {
     CHECK(!mixer.isBusy(1), "sound channel finished after duration");
 }
 
+void testAudioVolumeSteps() {
+    bb::AudioMixer mixer;
+    auto mem = std::make_shared<bb::MemberData>();
+    mem->type = bb::MemberType::Sound;
+    mem->sound = std::make_shared<bb::SoundData>();
+    auto& sound = *mem->sound;
+    sound.decoded = true;
+    sound.sampleRate = bb::AudioMixer::kOutputRate;
+    sound.sampleCount = 64;
+    for (int i = 0; i < 32; ++i) {
+        sound.pcm.push_back(10000);
+        sound.pcm.push_back(-10000);
+    }
+    mixer.play(1, mem);
+    // DirectSound calls in the Projector title and fight fades. A script
+    // reads back its exact setting even when adjacent levels sound identical.
+    auto check = [&](int requested, int stored, int amplitude) {
+        mixer.setVolume(1, requested);
+        int16_t output[4]{};
+        mixer.mixStereoS16(output, 2);
+        CHECK(mixer.getVolume(1) == stored, "volume readback stays in Director units");
+        CHECK(output[0] == amplitude && output[1] == amplitude &&
+              output[2] == -amplitude && output[3] == -amplitude,
+              "both channels follow Projector volume steps");
+    };
+    check(300, 255, 10000);
+    check(179, 179, 6309); // -4 dB
+    check(163, 163, 6309);
+    check(156, 156, 5623); // -5 dB
+    check(153, 153, 5623);
+    check(127, 127, 4466); // -7 dB
+    check(56, 56, 1995);   // -14 dB
+    check(26, 26, 1000);   // -20 dB
+    check(3, 3, 112);      // -39 dB
+    check(-1, 0, 0);
+    CHECK(mixer.isBusy(1), "zero volume does not stop playback");
+    mixer.reset();
+    mixer.play(1, mem);
+    int16_t output[2]{};
+    mixer.mixStereoS16(output, 1);
+    CHECK(mixer.getVolume(1) == 255 && output[0] == 10000, "reset restores unity gain");
+}
+
+void testAudioLoopBoundary() {
+    bb::AudioMixer mixer;
+    auto mem = std::make_shared<bb::MemberData>();
+    mem->type = bb::MemberType::Sound;
+    mem->sound = std::make_shared<bb::SoundData>();
+    auto& sound = *mem->sound;
+    sound.decoded = true;
+    sound.loop = true;
+    sound.sampleRate = 22050;
+    sound.sampleCount = 126;
+    sound.pcm.resize(126);
+    sound.pcm.front() = 2000;
+    sound.pcm[110] = 6000;
+    sound.pcm[111] = 10000;
+    std::vector<int16_t> buffer(448 * 2);
+
+    // 126 samples are 5.71 ms. The first sample crossing 5 ms is #111.
+    mixer.play(1, mem);
+    mixer.mixStereoS16(buffer.data(), 448);
+    CHECK(buffer[2*220] == 6000 && buffer[2*221] == 4000, "interpolate across the loop seam");
+    CHECK(buffer[2*222] == 2000 && buffer[2*444] == 2000, "repeat at the whole-millisecond boundary");
+    mixer.play(1, mem);
+    mixer.setMuted(true);
+    mixer.mixStereoS16(buffer.data(), 444);
+    mixer.setMuted(false);
+    mixer.mixStereoS16(buffer.data(), 1);
+    CHECK(buffer[0] == 2000 && mixer.isBusy(1), "muted loops retain phase");
+
+    // Trimming a repeat must never alter the shared source or a one-shot.
+    mixer.stop(1);
+    sound.loop = false;
+    mixer.play(1, mem);
+    mixer.mixStereoS16(buffer.data(), 223);
+    CHECK(buffer[2*222] == 10000 && mixer.isBusy(1), "one-shot retains its full decoded tail");
+    mixer.mixStereoS16(buffer.data(), 29);
+    CHECK(!mixer.isBusy(1), "one-shot still ends at its source sample count");
+
+    sound.loop = true;
+    sound.sampleCount = 10;
+    sound.pcm.resize(10);
+    mixer.play(1, mem);
+    mixer.mixStereoS16(buffer.data(), 21);
+    CHECK(buffer[2*20] == 2000 && mixer.isBusy(1), "a sub-millisecond loop stays nonempty");
+
+    // Discriminate rounding on the output clock from always rounding up
+    // on the source clock. At 4 ms the output covers 176 frames (88 input).
+    mixer.stop(1);
+    sound.sampleCount = 101;
+    sound.pcm.resize(101);
+    mixer.play(1, mem);
+    mixer.mixStereoS16(buffer.data(), 177);
+    CHECK(buffer[2*176] == 2000, "round output time before aligning the source boundary");
+}
+
+void testAudioOutputLoss() {
+    bb::AudioMixer mixer;
+    auto sound = [](bool loop) {
+        auto mem = std::make_shared<bb::MemberData>();
+        mem->type = bb::MemberType::Sound;
+        mem->sound = std::make_shared<bb::SoundData>();
+        mem->sound->sampleRate = 22050;
+        mem->sound->sampleCount = 22050;
+        mem->sound->loop = loop;
+        mem->sound->decoded = true;
+        mem->sound->pcm.assign(22050, 1024);
+        return mem;
+    };
+    auto hit = sound(false);
+    mixer.play(1, hit);
+    mixer.play(2, sound(true));
+    mixer.play(3, hit);
+    mixer.stop(3);
+    std::vector<int16_t> buffer(2 * 11025);
+    mixer.mixStereoS16(buffer.data(), 11025);
+    CHECK(buffer.front() == 2048 && buffer.back() == 2048, "both channels mix before device loss");
+    mixer.setMuted(true);
+    mixer.mixStereoS16(buffer.data(), 11025);
+    CHECK(std::all_of(buffer.begin(), buffer.end(), [](int16_t v) { return v == 0; }),
+          "muting silences the buffer while its clock advances");
+
+    // Two quarter-second buffers have played. Losing the output must preserve
+    // the half second remaining, even in a muted game.
+    mixer.setVirtualClock(true, 3750.0);
+    CHECK(mixer.isBusy(1) && mixer.isBusy(2) && !mixer.isBusy(3), "loss preserves channel activity");
+    mixer.updateVirtualClock(4249.0);
+    CHECK(mixer.isBusy(1), "last millisecond of interrupted sound remains busy");
+    mixer.updateVirtualClock(4250.0);
+    CHECK(!mixer.isBusy(1), "interrupted non-looping sound finishes on time");
+    mixer.play(3, hit);
+    mixer.updateVirtualClock(5249.0);
+    CHECK(mixer.isBusy(3), "new sound uses the virtual timeline");
+    mixer.updateVirtualClock(500000.0);
+    CHECK(mixer.isBusy(2) && !mixer.isBusy(3), "loop survives virtual handoff until explicitly stopped");
+    mixer.stop(2);
+    CHECK(!mixer.isBusy(2), "stop releases a loop after device loss");
+}
+
 void testBlendAndQuadMath() {
     CHECK(bb::blendPctToRaw(100) == 0, "blend 100% -> raw 0");
     CHECK(bb::blendPctToRaw(0) == 255, "blend 0% -> raw 255");
@@ -416,9 +607,13 @@ int main() {
     testCastLinks();
     testFrameComparison();
     testFrameClock();
+    testLiveInput();
     testCoverageAndPolling();
     testScenario();
     testAudioMixerVirtualClock();
+    testAudioVolumeSteps();
+    testAudioLoopBoundary();
+    testAudioOutputLoss();
     testBlendAndQuadMath();
 
     std::printf("OpenBattleBlitz unit tests: %d passed, %d failed\n", g_pass, g_fail);

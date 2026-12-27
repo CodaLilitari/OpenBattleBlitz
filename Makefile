@@ -1,5 +1,5 @@
 # OpenBattleBlitz — Native Windows & Linux Recomp Build System
-# Zero copyrighted game data or derived scripts live in this repository.
+# Game files and generated scripts stay local. See NOTICE for screenshot credits.
 
 CXX          ?= g++
 PYTHON       ?= python3
@@ -29,7 +29,7 @@ CORE_OBJS_WIN64 := $(OBJ_WIN64)/codecs.o $(patsubst src/%.cpp,$(OBJ_WIN64)/%.o,$
 HEADLESS_LINUX := $(addprefix $(OBJ_LINUX)/platform/,headless_main.o scenario.o replay_trace.o)
 HEADLESS_WIN64 := $(addprefix $(OBJ_WIN64)/platform/,headless_main.o scenario.o replay_trace.o)
 
-.PHONY: all linux win64 win64-static headless-static headless-win64-static static-source static-win64-objects recomp clean test win64-tests
+.PHONY: all linux win64 win64-static headless-static headless-win64-static static-source static-win64-objects recomp clean test win64-tests sdl-tests audio-tests win64-audio-tests
 
 all: $(BUILD_DIR)/bb_recomp $(BUILD_DIR)/bb_headless win64
 
@@ -80,6 +80,22 @@ linux: $(CORE_OBJS_LINUX)
 win64: $(CORE_OBJS_WIN64) $(OBJ_WIN64)/platform/win32_main.o $(BUILD_DIR)/bb_recomp.exe $(BUILD_DIR)/bb_headless.exe
 	@mkdir -p $(BUILD_DIR)
 	$(WIN_CXX) $(WIN_CXXFLAGS) $(CORE_OBJS_WIN64) $(OBJ_WIN64)/platform/win32_main.o $(WIN_LDFLAGS) -o $(BUILD_DIR)/OpenBattleBlitz.exe
+
+# Optional in-memory mixer test using a reference game package. No audio device.
+audio-tests: $(CORE_OBJS_LINUX)
+	@test -n "$(GAME_ZIP)" || (echo "Set GAME_ZIP=/path/to/ttbattleblitz.zip" && exit 1)
+	$(CXX) $(CXXFLAGS) $^ tests/test_audio.cpp -o $(BUILD_DIR)/bb_audio_tests
+	$(BUILD_DIR)/bb_audio_tests "$(GAME_ZIP)"
+
+# Run the resulting console test with a local game path on Windows.
+win64-audio-tests: $(CORE_OBJS_WIN64)
+	$(WIN_CXX) $(WIN_CXXFLAGS) $^ tests/test_audio.cpp \
+		-static -static-libgcc -static-libstdc++ -o $(BUILD_DIR)/bb_audio_tests.exe
+
+# Optional virtual gamepad test. Requires SDL2 2.0.14 or later.
+sdl-tests: $(CORE_OBJS_LINUX)
+	$(CXX) $(CXXFLAGS) $(SDL2_CFLAGS) $^ tests/test_sdl.cpp $(SDL2_LIBS) -o $(BUILD_DIR)/bb_sdl_tests
+	SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy $(BUILD_DIR)/bb_sdl_tests
 
 # Optional synthetic GDI and input checks. Run the resulting console test on Windows.
 win64-tests: $(CORE_OBJS_WIN64)
