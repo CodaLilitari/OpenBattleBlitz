@@ -160,6 +160,38 @@ A separate private test ran the app on an Android 8.0 (API 26) x86-64 emulator a
 
 The player requests an RGBA8888 surface. Without that request the emulator reduced the stage to 32 red, 64 green and 32 blue levels. A PixelCopy capture of the HD title after the fix contained 253 red, 248 green and 250 blue levels inside the stage. The test waits for visible stage content or the menu header and selection colors before saving a frame. It excludes the side panels from its color check.
 
+## Versus checks
+
+Versus is an extension of the native player. There is no multiplayer Projector recording to compare against. The [edition survey](editions.md) documents the ten original characters and hidden keyboard commands. The [Versus guide](versus.md) explains how to play with the four guests.
+
+Start in the source tree on Linux. Set `B` to an external build directory without spaces, `GAME_ZIP` to your own copy, and `INSTALL_ROOT` to a local setup with both packs enabled. The network tests use loopback and temporary ports. The protocol and lobby tests in `net-tests` and `test` work without game data.
+
+```bash
+make -j2 BUILD_DIR="$B" test net-tests
+make -j2 BUILD_DIR="$B" GAME_ZIP="$GAME_ZIP" versus-tests room-tests "$B/bb_capture_versus"
+"$B/bb_hub_tests" "$GAME_ZIP"
+"$B/bb_mobile_tests" "$INSTALL_ROOT"
+"$B/bb_versus_tests" "$GAME_ZIP" --powers
+"$B/bb_versus_tests" "$GAME_ZIP" --matrix > "$B/linux-pairs.txt"
+"$B/bb_capture_versus" "$INSTALL_ROOT" "$B/new-gallery"
+```
+
+* **Fighters.** The matrix exercises all 196 ordered pairs, including 14 mirrors. Each runs for 139 ticks, with both players pressing Power on the same tick. It checks the selected IDs, independent sprite channels, active fight, visible members and both recharges. The output records P1, P2, arena and state checksum. Each pair gets one of the five arenas. This is an opening sequence per pairing. Separate tests check complete rounds, a two-round result, the winning name and player number in a mirror, distinct guest poses, sound and returning to the suspended solo movie.
+* **Gizmo.** A [report from the browser port's author](https://www.reddit.com/r/teentitans/comments/1x8lwcb/teen_titans_battle_blitz_web_port/) prompted a separate local test. With seed 12349, Beast Boy stuns CPU Gizmo during takeoff. Before the fix, the AI chose to land from ground level at tick 346. At tick 351 he was 40 pixels below the floor and continued falling. In VS CPU, returning to ground stun or idle clears his flight flag. The fixture also checks an uninterrupted flight and landing. The original campaign scripts are unchanged. This test establishes behavior in our player. I have no separate Projector trace for this input.
+* **Powers.** The power test checks all 14 fighters, holding a button through recharge, movement and damage, jumping or escaping Terra's ground marker, blocking, hit recovery and a CPU opponent. Agreement on scripted inputs cannot settle match balance.
+* **Peers.** The room test runs direct and through the standalone relay. It checks independent picks, delayed input, a completed fight, rematch and leaving. A deliberately divergent simulation must stop at the first disagreement. `tests/test_peers.py` also starts two separate processes and compares their periodic state observations and final result. The Linux and Windows processes agreed through tick 3,144. A separate Linux and Android x86-64 Bionic run agreed on the same match. These tests ran on one machine. Real internet latency, NAT traversal and physical devices remain unmeasured.
+* **Android.** Build the [standalone NDK checks](#animation-and-platform-checks) with the additional `versus-checks` target for `versus` and `room`. A separate [instrumentation run](android.md#build-an-apk) used an API 26 x86-64 emulator. The Android player joined a Linux peer via a forwarded local port. The host observed Blackfire's power from the emulated touch controls and the test disconnected during the first round. That check verifies the mobile input path. A repeat with the local English movie renamed to `BattleBlitz.dcr` and the Linux peer using `game.dcr` also passed. The setup tests exercise both names and reject ambiguous pairs on disk and in ZIP files.
+
+For Windows, cross-compile `win64-net-tests win64-hub-tests win64-versus-tests win64-room-tests` and run the corresponding `bb_*_tests.exe` programs on Windows. To check both desktop static paths, build `versus-static-tests win64-versus-static-tests` with `GAME_ZIP` set. Use `bb_versus_tests_static` or its `.exe` counterpart and put `--require-static` last, including on matrix runs. Compare the output line by line, ignoring carriage returns. Keep these binaries private.
+
+```bash
+# Example with Windows interoperability enabled in WSL
+python3 tests/test_peers.py "$B/bb_room_tests" "$GAME_ZIP" \
+  --guest "$B/bb_room_tests.exe" --guest-game "$(wslpath -w "$GAME_ZIP")"
+```
+
+The gallery tool starts the original movie, waits 30 ticks and enters Versus through the title button. It saves [the menu](screenshots/versus-menu.png) at 600×400, then [the picker](screenshots/versus-roster.png), [Blackfire and Terra at tick 139](screenshots/versus-powers.png) and [Red X and Slade at tick 132](screenshots/versus-crossover.png) from the 1200×800 player output. The [two-player Android view](screenshots/android-versus.png) is a 1280×720 capture of the running emulator. All five show additions to the player. The [four original frames](#readme-screenshots) above use the stage before the player's menu overlays.
+
 ## Sound loop checks
 
 Sound is disabled in the controlled Projector replays. For a separate measurement we ran the unmodified Windows Projector from the reference package under Wine on a private virtual display, with a paced 44,100 Hz stereo output. No game clock, random state or game outcomes were supplied to that player. A calibration pulse train checked output pacing. The measurement concerns **repeat periods**. It does not establish the timing of every effect or the sound heard at a speaker.

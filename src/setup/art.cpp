@@ -177,7 +177,7 @@ void backdrop(Canvas& c, const State& state, bool focused) {
     c.rect(0,0,width,height,night);
     skyline(c);
     section(c,179,"01","Original game");
-    c.text({282,178,484,26},"Choose a ZIP or game.dcr, or drop the game folder here.",15,muted);
+    c.text({282,178,484,26},"Choose a ZIP or DCR movie, or drop the game folder here.",15,muted);
     c.rect(34,220,582,48,field);
     border(c,{34,220,582,48},focused ? mint : 0x445a79);
     section(c,293,"02","Enhancements");

@@ -100,7 +100,7 @@ ZipArchive verified(const fs::path& source) {
     ZipArchive package;
     std::string error;
     if (source.empty() || !loadGamePackage(utf8Path(source), package, error))
-        throw std::runtime_error(error.empty() ? "Choose the original ZIP, game.dcr or its game folder." : error);
+        throw std::runtime_error(error.empty() ? "Choose the original ZIP, DCR movie or its game folder." : error);
     for (const auto& item : originalFiles()) {
         auto entry = package.files.find(item.name);
         if (entry == package.files.end() || entry->second.empty())
@@ -258,7 +258,7 @@ fs::path suggestSource(const fs::path& root) {
         checkOriginals(old.game);
         return old.game;
     } catch (const std::exception&) {}
-    for (auto file : {"ttbattleblitz.zip", "game.dcr"}) {
+    for (auto file : {"ttbattleblitz.zip", "game.dcr", "battleblitz.dcr"}) {
         auto candidate = executableDirectory() / file;
         std::error_code ec;
         if (fs::is_regular_file(candidate, ec)) return candidate;

@@ -70,7 +70,8 @@ void testAudio(AppState& app) {
         stream::fail = error;
         stream::prepares = stream::writes = stream::resets = stream::releases = stream::closes = 0;
         const bool lose = error == stream::Refill || error == stream::Stall;
-        const bool ok = app.audioOut.start(&app.engine->audio());
+        app.ui.audio.route(app.engine->audio());
+        const bool ok = app.audioOut.start(&app.ui.audio);
         check(ok == (lose || error == stream::None));
         if (lose) {
             const DWORD start = GetTickCount();
@@ -135,6 +136,12 @@ DWORD WINAPI readPad(DWORD index, XINPUT_STATE* state) {
     return ERROR_SUCCESS;
 }
 
+DWORD WINAPI readBothPads(DWORD index,XINPUT_STATE* state) {
+    if (index!=1 && index!=3) return ERROR_DEVICE_NOT_CONNECTED;
+    if (index==1) state->Gamepad.wButtons=XINPUT_GAMEPAD_A;
+    else state->Gamepad.bRightTrigger=220;
+    return ERROR_SUCCESS;
+}
 void testPad(AppState& app) {
     bb::XInputDevice device;
     bb::XInputQueue queue;
@@ -171,6 +178,22 @@ void testPad(AppState& app) {
     check(poll(1130));
     auto released = app.input.take(*app.engine, 1131);
     check(released.size()==1 && !released.front().down);
+
+    bb::XInputDevice first,second;
+    auto a=first.read(readBothPads);
+    auto b=second.read(readBothPads,a.slot);
+    check(a.slot==1 && b.slot==3);
+    queue.push(a,1200);
+    queue.push(b,1201,1);
+    queue.drain(app.input,1202);
+    auto pair=app.input.take(*app.engine,1202);
+    check(pair.size()==2 && pair[0].macCode==6 && pair[1].macCode==209);
+    activeSlot=3;
+    check(!first.read(readPad,b.slot).connected());
+    queue.push({},1210); queue.push({},1211,1);
+    queue.drain(app.input,1212);
+    auto clear=app.input.take(*app.engine,1212);
+    check(clear.size()==2 && !clear[0].down && !clear[1].down);
 }
 
 // The renderer never pumps input while this worker observes a whole tap.

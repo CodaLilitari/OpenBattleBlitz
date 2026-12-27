@@ -20,6 +20,15 @@ public final class Controls {
             check(m.button(m.pauseX,m.topY)==64);
             check(m.button(m.settingsX,m.topY)==256);
             check(m.button(w/2f,200)==0);
+            check(m.button(m.powerX,m.powerY,true)==512 && m.button(m.powerX,m.powerY)==0);
+            for (int side=0;side<2;++side) {
+                InputMap.Half h=m.halves[side];
+                check(m.pairedButton(h.left+h.r,h.y)==(2<<(side*10)));
+                check(m.pairedButton(h.z,h.y)==(16<<(side*10)));
+                check(m.pairedButton(h.x,h.y)==(32<<(side*10)));
+                check(m.pairedButton(h.c,h.cy)==(512<<(side*10)));
+                check(m.pairedButton(h.left,h.y)==0 && m.onStick(h.left,h.y,true));
+            }
         }
         InputMap.Devices pads=new InputMap.Devices();
         pads.set(1,96,16);
@@ -28,11 +37,17 @@ public final class Controls {
         check(pads.state()==16);
         pads.set(7,-1,2|4);
         pads.set(7,96,16);
+        check(pads.state(true)==(16 | ((2|4|16)<<10)));
+        pads.set(1,99,0);
+        check(pads.state(true)==((2|4|16)<<10));
+        pads.set(1,99,16);
         pads.remove(7);
         check(pads.state()==16);
         pads.set(2,102,4);
         pads.remove(1);
-        check(pads.state()==4);
+        check(pads.state()==4 && pads.state(true)==(4<<10));
+        pads.set(9,96,512);
+        check(pads.state(true)==(512|(4<<10)));
         pads.clear();
         check(pads.state()==0);
         System.out.println("Android touch, controller removal and letterbox mapping passed");

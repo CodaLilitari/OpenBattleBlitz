@@ -381,6 +381,7 @@ Stage::Stage(const GameData* game) {
 }
 
 void Stage::reset(const GameData* game) {
+    costume_ = {};
     game_ = game;
     width_ = game ? game->score.stageWidth : 600;
     height_ = game ? game->score.stageHeight : 400;
@@ -871,7 +872,10 @@ void Stage::syncLoopChannel(const SpriteChannel& s, const LRect& r) {
 
 void Stage::syncChannel(int ch) {
     if (ch <= 0 || ch > kChannelCount) return;
-    const auto& s = channels_[ch];
+    syncChannel(ch,channels_[ch]);
+}
+
+void Stage::syncChannel(int ch, const SpriteChannel& s) {
     auto pit = drawnState_.find(ch);
     if (!s.isPresent()) {
         if (pit != drawnState_.end()) {
@@ -1453,7 +1457,31 @@ void Stage::drawSprite(const SpriteChannel& s, const IRect& clip) {
 
 void Stage::render() {
     refreshAllRects();
-    syncAllChannels();
+    std::vector<SpriteChannel> dressed;
+    if (costume_) {
+        for (int ch=1; ch<=kChannelCount; ++ch) {
+            const auto& src = channels_[ch];
+            if (!src.visible || !src.isPresent() || !src.member->bitmap) continue;
+            auto art = costume_(src);
+            if (!art || !art->bitmap) continue;
+            auto& dst = dressed.emplace_back(src);
+            // A new silhouette uses its own registration and transparency.
+            // A palette-only substitution retains the original ink and size.
+            if (art->castLib != src.member->castLib || art->number != src.member->number) {
+                dst.width = art->width;
+                dst.height = art->height;
+                dst.ink = kInkBgTransparent;
+            }
+            dst.member = std::move(art);
+            dst.refreshRect();
+        }
+    }
+    std::array<const SpriteChannel*, kChannelCount+1> projection{};
+    for (auto& s : dressed) projection[s.spriteNum] = &s;
+    for (int ch=1; ch<=kChannelCount; ++ch) {
+        if (!projection[ch]) projection[ch] = &channels_[ch];
+        syncChannel(ch, *projection[ch]);
+    }
     syncFilmLoops();
     if (stagePalette_ != drawnPalette_) {
         if (!drawnPalette_.empty()) invalidateStage();
@@ -1473,7 +1501,7 @@ void Stage::render() {
     std::vector<const SpriteChannel*> visibleList;
     visibleList.reserve(64);
     for (int ch = 1; ch <= kChannelCount; ++ch) {
-        const auto& s = channels_[ch];
+        const auto& s = *projection[ch];
         if (s.visible && s.isPresent()) visibleList.push_back(&s);
     }
     std::sort(visibleList.begin(), visibleList.end(), [](const SpriteChannel* a, const SpriteChannel* b) {

@@ -22,9 +22,15 @@ The system picker grants access to the file you choose. Setup removes its tempor
 - A connected pad can navigate the game menus and control the fight. Turn **Touch pad** off to hide the fight buttons. A keyboard also works. See [controls](../README.md#controls).
 - Switching apps stops the stage and sound while OpenBattleBlitz is in the background. Android can discard a background process. There is no mid-fight save.
 
+### Two players
+
+Tap **Versus** at the title or choose it in quick settings. **Local 2P** splits the controls across one landscape screen. Pick a side by tapping its banner. Each person has a direction pad, **Z**, **X** and **C** for Power. Two gamepads also work. The screen must support enough simultaneous touches for the combination you want to use. Tap the timer to open the local pause menu.
+
+For a network game both players need the same original data. Use **Host** or **Join** over a trusted network, or connect both devices to a private desktop relay. Play continues while the online leave prompt is open. Switching apps may disconnect the room. See the [connection and controls guide](versus.md).
+
 ## Updates and verification
 
-[Updates](updates.md) are optional and off initially. The two declared permissions allow checking GitHub and requesting an installation through Android. The system prompts before installing. You can always install a newer signed APK manually.
+[Updates](updates.md) are optional and off initially. The network permission covers optional GitHub checks and online Versus. The other permission lets the player request installation of an update through Android. The system prompts before installing. You can always install a newer signed APK manually.
 
 The application ID is `io.github.codalilitari.openbattleblitz`. The release signing certificate's SHA-256 fingerprint is
 
@@ -64,6 +70,16 @@ adb shell am instrument -w "$pkg.smoke/$pkg.Smoke"
 
 Look for `OBB_SMOKE_OK`. This tests the actual first-run window, both switches, touch mapping, controller state, the packaged recipe and rejection of bad or missing data. The test captures only the app's own initial view. CI runs without any original data.
 
-For a private import and playback test, start from a clean test installation on a disposable emulator. Put your ZIP in the player’s external files directory as `local-test.zip`, then run the instrumented test with `-e localGame yes` before `-w`. It passes the chosen file directly to the result handler, checks the HD installation, captures the playing surface and settings, tests controller and Back actions, and relaunches in original mode. Keep the emulator and those captures private.
+For a private import and playback test, start from a clean test installation on a disposable emulator. Put your ZIP in the player’s external files directory as `local-test.zip`, then run the instrumented test with `-e localGame yes` before `-w`. It passes the chosen file directly to the result handler, checks the HD installation, captures the playing surface and settings, drives a local Versus fight, tests controller and Back actions, and relaunches in original mode. Keep the test installation and private game files off shared devices.
+
+For the optional network test, run `"$B/bb_room_tests" "$GAME_ZIP" --mobile-host` on the machine running the Android Debug Bridge. Use the port printed by that process in place of `HOST_PORT`. On a fresh disposable emulator with the test APKs and local ZIP in place, run the following commands.
+
+```bash
+adb reverse --no-rebind tcp:26841 tcp:HOST_PORT
+adb shell am instrument -w -e localGame yes -e loopbackPort 26841 "$pkg.smoke/$pkg.Smoke"
+adb reverse --remove tcp:26841
+```
+
+Look for `OBB_SMOKE_OK` and `OBB_LOCAL_OK` on Android and `Mobile input verified` from the host. The test joins a local room, sends a touch power from P2 and leaves early. [Separate peer tests](verification.md#versus-checks) run complete matches.
 
 Omit `--smoke` to produce `OpenBattleBlitz-android-unsigned.apk` for independent signing. All release signing stays outside the build. Android uses the bytecode player. Ahead-of-time recompilation remains a desktop build option.

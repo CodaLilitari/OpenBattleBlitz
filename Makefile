@@ -6,7 +6,7 @@ PYTHON       ?= python3
 WIN_CXX      ?= x86_64-w64-mingw32-g++
 CXXFLAGS     ?= -std=c++20 -O2 -Wall -Wextra -Isrc
 WIN_CXXFLAGS ?= -std=c++20 -O2 -Wall -Wextra -Isrc
-WIN_LDFLAGS  ?= -static -static-libgcc -static-libstdc++ -mwindows -municode -lgdi32 -luser32 -lwinmm -lcomdlg32 -lshell32 -lole32 -lwinhttp -lbcrypt -lcrypt32
+WIN_LDFLAGS  ?= -static -static-libgcc -static-libstdc++ -mwindows -municode -lgdi32 -luser32 -lwinmm -lcomdlg32 -lshell32 -lole32 -lwinhttp -lbcrypt -lcrypt32 -lws2_32
 UPDATE_LIBS := -lcurl -lcrypto
 SDL2_CFLAGS  := $(shell pkg-config --cflags sdl2 2>/dev/null)
 SDL2_LIBS    := $(shell pkg-config --libs sdl2 2>/dev/null)
@@ -24,8 +24,14 @@ CORE_OBJS_WIN64 := $(OBJ_WIN64)/codecs.o $(patsubst src/%.cpp,$(OBJ_WIN64)/%.o,$
 
 SETUP_LINUX := $(addprefix $(OBJ_LINUX)/setup/,setup.o picture_recipe.o sound_recipe.o)
 SETUP_WIN64 := $(addprefix $(OBJ_WIN64)/setup/,setup.o picture_recipe.o sound_recipe.o)
-WINDOW_LINUX := $(OBJ_LINUX)/platform/updater.o $(OBJ_LINUX)/platform/player_ui.o $(SETUP_LINUX) $(addprefix $(OBJ_LINUX)/setup/,art.o launcher.o gtk_window.o)
-WINDOW_WIN64 := $(OBJ_WIN64)/platform/updater.o $(OBJ_WIN64)/platform/player_ui.o $(SETUP_WIN64) $(addprefix $(OBJ_WIN64)/setup/,art.o launcher.o win_window.o)
+FIGHT_OBJS := platform/versus_fight.o platform/versus_art.o
+ROOM_OBJS := $(FIGHT_OBJS) platform/versus_net.o platform/versus_room.o
+.PHONY: room-tests win64-room-tests
+PLAYER_OBJS := $(ROOM_OBJS) platform/player_ui.o platform/versus_hub.o platform/versus_screen.o
+PLAYER_LINUX := $(addprefix $(OBJ_LINUX)/,$(PLAYER_OBJS))
+PLAYER_WIN64 := $(addprefix $(OBJ_WIN64)/,$(PLAYER_OBJS))
+WINDOW_LINUX := $(OBJ_LINUX)/platform/updater.o $(PLAYER_LINUX) $(SETUP_LINUX) $(addprefix $(OBJ_LINUX)/setup/,art.o launcher.o gtk_window.o)
+WINDOW_WIN64 := $(OBJ_WIN64)/platform/updater.o $(PLAYER_WIN64) $(SETUP_WIN64) $(addprefix $(OBJ_WIN64)/setup/,art.o launcher.o win_window.o)
 RECIPE := $(BUILD_DIR)/recipes/hd-v1.obr
 
 HEADLESS_LINUX := $(addprefix $(OBJ_LINUX)/platform/,headless_main.o scenario.o replay_trace.o)
@@ -89,14 +95,63 @@ $(BUILD_DIR)/bb_headless.exe: $(CORE_OBJS_WIN64) $(HEADLESS_WIN64)
 # Native Linux SDL2 player
 $(OBJ_LINUX)/setup/gtk_window.o: CXXFLAGS += $(GTK_CFLAGS)
 
-linux: $(CORE_OBJS_LINUX) $(WINDOW_LINUX) setup
+linux: $(CORE_OBJS_LINUX) $(WINDOW_LINUX) setup $(BUILD_DIR)/bb_relay
 	@mkdir -p $(BUILD_DIR)
 	$(CXX) $(CXXFLAGS) $(SDL2_CFLAGS) $(CORE_OBJS_LINUX) $(WINDOW_LINUX) src/platform/linux_sdl2_main.cpp $(SDL2_LIBS) $(GTK_LIBS) $(UPDATE_LIBS) -o $(BUILD_DIR)/OpenBattleBlitz
 
 # Standalone Native Windows x64 player (zero external DLLs, BYOA drop-in)
-win64: $(CORE_OBJS_WIN64) $(WINDOW_WIN64) setup-win64 $(OBJ_WIN64)/platform/win32_main.o $(BUILD_DIR)/bb_recomp.exe $(BUILD_DIR)/bb_headless.exe
+win64: $(CORE_OBJS_WIN64) $(WINDOW_WIN64) setup-win64 $(BUILD_DIR)/bb_relay.exe $(OBJ_WIN64)/platform/win32_main.o $(BUILD_DIR)/bb_recomp.exe $(BUILD_DIR)/bb_headless.exe
 	@mkdir -p $(BUILD_DIR)
 	$(WIN_CXX) $(WIN_CXXFLAGS) $(CORE_OBJS_WIN64) $(WINDOW_WIN64) $(OBJ_WIN64)/platform/win32_main.o $(WIN_LDFLAGS) -o $(BUILD_DIR)/OpenBattleBlitz.exe
+
+RELAY_SRCS := src/platform/versus_net.cpp tools/relay_main.cpp
+.PHONY: net-tests win64-net-tests
+$(BUILD_DIR)/bb_relay: $(RELAY_SRCS) src/platform/versus_net.hpp
+	@mkdir -p $(dir $@)
+	$(CXX) $(CXXFLAGS) -DBB_RELAY $(RELAY_SRCS) -pthread -o $@
+
+$(BUILD_DIR)/bb_relay.exe: $(RELAY_SRCS) src/platform/versus_net.hpp
+	@mkdir -p $(dir $@)
+	$(WIN_CXX) $(WIN_CXXFLAGS) -DBB_RELAY $(RELAY_SRCS) -static -lws2_32 -o $@
+
+net-tests: $(BUILD_DIR)/bb_relay $(OBJ_LINUX)/platform/versus_net.o
+	$(CXX) $(CXXFLAGS) $(OBJ_LINUX)/platform/versus_net.o tests/test_net.cpp -pthread -o $(BUILD_DIR)/bb_net_tests
+	$(BUILD_DIR)/bb_net_tests
+	$(PYTHON) tests/test_relay.py $(BUILD_DIR)/bb_relay $(BUILD_DIR)/bb_net_tests
+
+win64-net-tests: $(BUILD_DIR)/bb_relay.exe $(OBJ_WIN64)/platform/versus_net.o
+	$(WIN_CXX) $(WIN_CXXFLAGS) $(OBJ_WIN64)/platform/versus_net.o tests/test_net.cpp -static -lws2_32 -o $(BUILD_DIR)/bb_net_tests.exe
+
+# Metadata-only inventory for comparing user-supplied Director editions.
+.PHONY: edition-probe
+edition-probe: $(BUILD_DIR)/bb_edition_probe
+$(BUILD_DIR)/bb_edition_probe: $(CORE_OBJS_LINUX) tools/edition_probe.cpp
+	$(CXX) $(CXXFLAGS) $^ -o $@
+
+$(BUILD_DIR)/bb_capture_versus: $(CORE_OBJS_LINUX) $(SETUP_LINUX) $(PLAYER_LINUX) tools/capture_versus.cpp
+	$(CXX) $(CXXFLAGS) $^ -pthread -o $@
+
+# The private fight fixture uses a caller-supplied original, like audio-tests.
+$(BUILD_DIR)/bb_room_tests: $(CORE_OBJS_LINUX) $(addprefix $(OBJ_LINUX)/,$(ROOM_OBJS)) tests/test_room.cpp
+	$(CXX) $(CXXFLAGS) $^ -pthread -o $@
+room-tests: $(BUILD_DIR)/bb_room_tests $(BUILD_DIR)/bb_relay
+	@test -n "$(GAME_ZIP)"
+	$(BUILD_DIR)/bb_room_tests "$(GAME_ZIP)"
+	$(PYTHON) tests/test_peers.py $(BUILD_DIR)/bb_room_tests "$(GAME_ZIP)"
+	$(PYTHON) tests/test_relay.py --timeout=180 $(BUILD_DIR)/bb_relay $(BUILD_DIR)/bb_room_tests "$(GAME_ZIP)"
+
+win64-room-tests: $(CORE_OBJS_WIN64) $(addprefix $(OBJ_WIN64)/,$(ROOM_OBJS)) tests/test_room.cpp
+	$(WIN_CXX) $(WIN_CXXFLAGS) $^ -static -lws2_32 -o $(BUILD_DIR)/bb_room_tests.exe
+
+.PHONY: versus-tests win64-versus-tests
+versus-tests: $(CORE_OBJS_LINUX) $(addprefix $(OBJ_LINUX)/,$(FIGHT_OBJS))
+	@test -n "$(GAME_ZIP)" || (echo "Set GAME_ZIP=/path/to/ttbattleblitz.zip" && exit 1)
+	$(CXX) $(CXXFLAGS) $^ tests/test_versus.cpp -o $(BUILD_DIR)/bb_versus_tests
+	$(BUILD_DIR)/bb_versus_tests "$(GAME_ZIP)"
+
+win64-versus-tests: $(CORE_OBJS_WIN64) $(addprefix $(OBJ_WIN64)/,$(FIGHT_OBJS))
+	$(WIN_CXX) $(WIN_CXXFLAGS) $^ tests/test_versus.cpp \
+		-static -static-libgcc -static-libstdc++ -o $(BUILD_DIR)/bb_versus_tests.exe
 
 # Optional in-memory mixer test using a reference game package. No audio device.
 audio-tests: $(CORE_OBJS_LINUX)
@@ -155,15 +210,30 @@ headless-win64-static: static-win64-objects $(HEADLESS_WIN64)
 		$(OBJ_WIN64)/runtime/director_engine_static.o $(OBJ_WIN64)/recomp_scripts.o \
 		$(HEADLESS_WIN64) -static -static-libgcc -static-libstdc++ -o $(BUILD_DIR)/bb_headless_static.exe
 
-# Statically-recompiled Linux headless verifier (requires GAME_ZIP=<path>)
-headless-static: static-source $(CORE_OBJS_LINUX) $(HEADLESS_LINUX)
+.PHONY: static-linux-objects versus-static-tests win64-versus-static-tests
+static-linux-objects: static-source $(CORE_OBJS_LINUX)
 	$(CXX) $(CXXFLAGS) -DBB_STATIC_RECOMP -c src/runtime/director_engine.cpp -o $(OBJ_LINUX)/runtime/director_engine_static.o
 	$(CXX) -std=c++20 -O1 -fno-exceptions -Isrc -DBB_STATIC_RECOMP -c $(BUILD_DIR)/generated/recomp_scripts.cpp -o $(OBJ_LINUX)/recomp_scripts.o
+
+# Statically-recompiled Linux headless verifier (requires GAME_ZIP=<path>)
+headless-static: static-linux-objects $(HEADLESS_LINUX)
 	$(CXX) $(CXXFLAGS) $(filter-out $(OBJ_LINUX)/runtime/director_engine.o,$(CORE_OBJS_LINUX)) \
 		$(OBJ_LINUX)/runtime/director_engine_static.o \
 		$(OBJ_LINUX)/recomp_scripts.o \
 		$(HEADLESS_LINUX) \
 		-o $(BUILD_DIR)/bb_headless_static
+
+# These fixtures fail if a fight silently falls back to the bytecode VM.
+versus-static-tests: static-linux-objects $(addprefix $(OBJ_LINUX)/,$(FIGHT_OBJS))
+	$(CXX) $(CXXFLAGS) $(filter-out $(OBJ_LINUX)/runtime/director_engine.o,$(CORE_OBJS_LINUX)) \
+		$(OBJ_LINUX)/runtime/director_engine_static.o $(OBJ_LINUX)/recomp_scripts.o \
+		$(addprefix $(OBJ_LINUX)/,$(FIGHT_OBJS)) tests/test_versus.cpp -o $(BUILD_DIR)/bb_versus_tests_static
+	$(BUILD_DIR)/bb_versus_tests_static "$(GAME_ZIP)" --require-static
+
+win64-versus-static-tests: static-win64-objects $(addprefix $(OBJ_WIN64)/,$(FIGHT_OBJS))
+	$(WIN_CXX) $(WIN_CXXFLAGS) $(filter-out $(OBJ_WIN64)/runtime/director_engine.o,$(CORE_OBJS_WIN64)) \
+		$(OBJ_WIN64)/runtime/director_engine_static.o $(OBJ_WIN64)/recomp_scripts.o \
+		$(addprefix $(OBJ_WIN64)/,$(FIGHT_OBJS)) tests/test_versus.cpp -static -o $(BUILD_DIR)/bb_versus_tests_static.exe
 
 # Unit test suite (clean-room, no game data required)
 $(BUILD_DIR)/bb_tests: $(CORE_OBJS_LINUX) $(OBJ_LINUX)/platform/scenario.o $(OBJ_LINUX)/tests/test_runtime.o
@@ -177,27 +247,36 @@ $(OBJ_LINUX)/tests/%.o: tests/%.cpp
 $(BUILD_DIR)/bb_hd_tests: $(CORE_OBJS_LINUX) $(OBJ_LINUX)/tests/test_hd.o
 	$(CXX) $(CXXFLAGS) $^ -o $@
 
-$(BUILD_DIR)/bb_update_tests: $(CORE_OBJS_LINUX) $(SETUP_LINUX) $(OBJ_LINUX)/platform/player_ui.o $(OBJ_LINUX)/tests/test_update.o
+$(BUILD_DIR)/bb_update_tests: $(CORE_OBJS_LINUX) $(SETUP_LINUX) $(PLAYER_LINUX) $(OBJ_LINUX)/tests/test_update.o
 	$(CXX) $(CXXFLAGS) $^ $(UPDATE_LIBS) -o $@
 
 .PHONY: update-tests win64-update-tests
 update-tests: $(BUILD_DIR)/bb_update_tests
 	$(PYTHON) -B tests/test_updates.py --runner $<
 
-win64-update-tests: $(CORE_OBJS_WIN64) $(SETUP_WIN64) $(OBJ_WIN64)/platform/player_ui.o
+win64-update-tests: $(CORE_OBJS_WIN64) $(SETUP_WIN64) $(PLAYER_WIN64)
 	$(WIN_CXX) $(WIN_CXXFLAGS) $^ tests/test_update.cpp $(filter-out -mwindows -municode,$(WIN_LDFLAGS)) -o $(BUILD_DIR)/bb_update_tests.exe
 
-$(BUILD_DIR)/bb_mobile_tests: $(CORE_OBJS_LINUX) $(SETUP_LINUX) $(OBJ_LINUX)/platform/player_ui.o $(OBJ_LINUX)/platform/mobile_player.o $(OBJ_LINUX)/tests/test_mobile.o
+$(BUILD_DIR)/bb_mobile_tests: $(CORE_OBJS_LINUX) $(SETUP_LINUX) $(PLAYER_LINUX) $(OBJ_LINUX)/platform/mobile_player.o $(OBJ_LINUX)/tests/test_mobile.o
 	$(CXX) $(CXXFLAGS) $^ -o $@
 
-$(BUILD_DIR)/bb_player_tests: $(CORE_OBJS_LINUX) $(OBJ_LINUX)/platform/player_ui.o $(OBJ_LINUX)/tests/test_player.o
+$(BUILD_DIR)/bb_hub_tests: $(CORE_OBJS_LINUX) $(PLAYER_LINUX) $(OBJ_LINUX)/tests/test_hub.o
+	$(CXX) $(CXXFLAGS) $^ -pthread -o $@
+
+.PHONY: win64-hub-tests
+win64-hub-tests: $(CORE_OBJS_WIN64) $(PLAYER_WIN64)
+	$(WIN_CXX) $(WIN_CXXFLAGS) $^ tests/test_hub.cpp -static -lws2_32 -o $(BUILD_DIR)/bb_hub_tests.exe
+
+$(BUILD_DIR)/bb_player_tests: $(CORE_OBJS_LINUX) $(PLAYER_LINUX) $(OBJ_LINUX)/tests/test_player.o
 	$(CXX) $(CXXFLAGS) $^ -o $@
 
-test: $(BUILD_DIR)/bb_tests $(BUILD_DIR)/bb_hd_tests setup $(BUILD_DIR)/bb_player_tests $(BUILD_DIR)/bb_mobile_tests
+test: $(BUILD_DIR)/bb_hub_tests $(BUILD_DIR)/bb_tests $(BUILD_DIR)/bb_hd_tests setup $(BUILD_DIR)/bb_player_tests $(BUILD_DIR)/bb_mobile_tests
+	$(BUILD_DIR)/bb_hub_tests
 	$(BUILD_DIR)/bb_mobile_tests
 	$(BUILD_DIR)/bb_player_tests
 	$(BUILD_DIR)/bb_tests
 	$(PYTHON) -B tests/test_hd.py $(BUILD_DIR)/bb_hd_tests
+	$(PYTHON) -B tests/test_editions.py
 	$(PYTHON) -B tests/test_verifier.py
 	$(PYTHON) -B tests/test_setup.py $(BUILD_DIR)/bb_setup
 

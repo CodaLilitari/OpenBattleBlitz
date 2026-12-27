@@ -16,7 +16,9 @@ public:
     AudioMixer();
 
     void reset();
-    void setVirtualClock(bool enabled, double nowMs = 0.0);
+    // In a synchronized match the game clock governs busy queries even
+    // with an active audio device. Set this before starting playback.
+    void setVirtualClock(bool enabled, double nowMs = 0.0, bool alsoPlay = false);
     void updateVirtualClock(double nowMs);
     void setMuted(bool muted);
     void suspend(bool on) { suspended_ = on; }
@@ -52,6 +54,7 @@ private:
     mutable std::mutex mutex_;
     Channel ch_[kChannels + 1];
     bool virtualMode_ = false;
+    bool timedPlayback_ = false;
     double virtualNowMs_ = 0.0;
     std::atomic<bool> muted_{false}, suspended_{false};
     std::atomic<int> master_{100};

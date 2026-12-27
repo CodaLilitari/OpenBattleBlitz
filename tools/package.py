@@ -14,6 +14,10 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[1]
 FILES = (
     "README.md", "LICENSE", "LICENSE-ADDENDUM.md", "NOTICE", ".recomp.json",
+    "docs/versus.md", "docs/editions.md",
+    "docs/screenshots/versus-menu.png",
+    "docs/screenshots/versus-roster.png", "docs/screenshots/versus-powers.png",
+    "docs/screenshots/versus-crossover.png", "docs/screenshots/android-versus.png",
     "docs/setup.md", "docs/verification.md", "docs/enhancements.md",
     "docs/screenshots/setup.png", "docs/screenshots/title.png", "docs/screenshots/selection.png",
     "docs/screenshots/robin-vs-jinx.png", "docs/screenshots/robin-vs-jinx-hd.png",
@@ -21,8 +25,9 @@ FILES = (
     "docs/android.md", "docs/updates.md", "docs/screenshots/android-setup.png",
     "tests/replays.json", "tests/reference/LICENSE.txt",
     "tools/make_hd_digits.py", "tools/run_replays.py", "tools/verify_replay.py",
+    "tools/inspect_edition.py",
 )
-BINARIES = ("OpenBattleBlitz", "bb_setup", "bb_headless", "bb_recomp")
+BINARIES = ("OpenBattleBlitz", "bb_setup", "bb_headless", "bb_recomp", "bb_relay")
 RECIPE = "recipes/hd-v1.obr"
 RECIPE_SHA256 = "da260f406fb6b1e1a832f85270c7d0f534c19f525501ee8859ff2b2d1dedd4d0"
 

@@ -14,8 +14,11 @@ class FrameSchedule {
 public:
     explicit FrameSchedule(double originMs) : originMs_(originMs) {}
 
-    void hold(int completed, double now) {
-        originMs_ = now + DirectorEngine::kFrameMs - DirectorEngine::frameTimeMs(completed);
+    // The overlay consumes one scheduled tick while the solo tick stays
+    // frozen. Use its deadline so display jitter cannot accumulate. The
+    // deadline already accounts for long stalls and suspensions.
+    void hold(int completed, double scheduled) {
+        originMs_ = scheduled + DirectorEngine::kFrameMs - DirectorEngine::frameTimeMs(completed);
     }
 
     double deadline(int completed, double nowMs) {
@@ -55,7 +58,7 @@ public:
     }
 
     std::vector<KeyTransition> take(DirectorEngine& engine, double deadlineMs) {
-        return take(engine, deadlineMs, [](int, bool, MouseEvent){ return false; });
+        return take(engine, deadlineMs, [](int, bool, MouseEvent, bool){ return false; });
     }
 
     template<class Filter>
@@ -67,7 +70,7 @@ public:
         auto next = pending_.begin();
         while (next != pending_.end() && next->ms <= deadlineMs) {
             const auto& ev = *next++;
-            if (filter(ev.code, ev.down, ev.mouse)) continue;
+            if (filter(ev.code, ev.down, ev.mouse, ev.pad)) continue;
             if (ev.code >= 0) {
                 const double gameMs = std::clamp(end - (deadlineMs - ev.ms), start, end);
                 keys.push_back({gameMs, ev.code, ev.down});
@@ -89,6 +92,7 @@ private:
         int code;
         bool down;
         MouseEvent mouse;
+        bool pad = false;
     };
     std::vector<Event> pending_;
 
@@ -101,7 +105,7 @@ private:
     void change(State& source, const State& other, int code, bool down, double ms) {
         if (code < 0 || code >= 256 || source[code] == down) return;
         source[code] = down;
-        if (!other[code]) append({ms, code, down, {}});
+        if (!other[code]) append({ms, code, down, {}, &source==&pad_});
     }
 };
 
@@ -110,19 +114,21 @@ private:
 struct GamepadState {
     int horizontal = 0, vertical = 0;
     bool left = false, right = false, up = false, down = false, shoulder = false;
-    bool punch = false, kick = false, pause = false, back = false, menu = false;
+    bool punch = false, kick = false, pause = false, back = false, menu = false, power = false;
+    static constexpr int SecondPad=200, PowerKey=210;
+    static constexpr std::array<int,10> codes{123,124,125,126,6,7,35,53,240,PowerKey};
+    static int code(int index,int seat) { return seat ? SecondPad+index : codes[index]; }
 
-    std::array<bool, 9> pressed() const {
+    std::array<bool, 10> pressed() const {
         constexpr int deadzone = 10000;
         return {left || horizontal < -deadzone, right || horizontal > deadzone,
                 down || shoulder || vertical > deadzone, up || vertical < -deadzone,
-                punch, kick, pause, back, menu};
+                punch, kick, pause, back, menu, power};
     }
 
-    void apply(LiveInput& input, double ms) const {
-        constexpr std::array<int, 9> codes{123, 124, 125, 126, 6, 7, 35, 53, 240};
+    void apply(LiveInput& input, double ms, int seat=0) const {
         const auto state = pressed();
-        for (size_t i = 0; i < codes.size(); ++i) input.controller(codes[i], state[i], ms);
+        for (size_t i = 0; i < codes.size(); ++i) input.controller(code(int(i),seat), state[i], ms);
     }
 };
 

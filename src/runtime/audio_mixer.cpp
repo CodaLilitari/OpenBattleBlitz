@@ -50,7 +50,7 @@ void AudioMixer::reset() {
     }
 }
 
-void AudioMixer::setVirtualClock(bool enabled, double nowMs) {
+void AudioMixer::setVirtualClock(bool enabled, double nowMs, bool alsoPlay) {
     std::lock_guard<std::mutex> lock(mutex_);
     if (enabled && !virtualMode_) {
         // A live device can disappear mid-effect. Carry the mixer position
@@ -65,6 +65,7 @@ void AudioMixer::setVirtualClock(bool enabled, double nowMs) {
         }
     }
     virtualMode_ = enabled;
+    timedPlayback_ = enabled && alsoPlay;
     virtualNowMs_ = nowMs;
 }
 
@@ -82,7 +83,7 @@ void AudioMixer::setEnhanced(bool enabled) {
     enhanced_.store(enabled, std::memory_order_relaxed);
     // Crossfade in place only when switching a playing sample. A new game
     // or a silent mixer can take the selected source immediately.
-    if (!virtualMode_ && !isMuted()) {
+    if ((!virtualMode_ || timedPlayback_) && !isMuted()) {
         for (const auto& c : ch_)
             if (c.playing && c.sound && !c.sound->hdPcm.empty()) return;
     }
@@ -92,8 +93,8 @@ void AudioMixer::setEnhanced(bool enabled) {
 
 void AudioMixer::play(int channel, std::shared_ptr<MemberData> member) {
     if (channel < 1 || channel > kChannels) return;
-    // Decode outside the audio lock when not in virtual mode so audio thread never stalls.
-    if (!virtualMode_ && member && member->sound) {
+    // Decode outside the lock whenever playback is requested.
+    if ((!virtualMode_ || timedPlayback_) && member && member->sound) {
         member->sound->ensureDecoded();
     }
     std::lock_guard<std::mutex> lock(mutex_);
@@ -119,7 +120,9 @@ void AudioMixer::play(int channel, std::shared_ptr<MemberData> member) {
             c.virtualBusyUntilMs = virtualNowMs_ + durMs;
         }
         c.playing = true;
-    } else {
+        if (!timedPlayback_) return;
+    }
+    {
         c.frames = playbackFrames(*c.sound);
         c.playing = c.frames > 0;
     }
@@ -152,9 +155,8 @@ bool AudioMixer::isBusy(int channel) const {
     if (channel < 1 || channel > kChannels) return false;
     std::lock_guard<std::mutex> lock(mutex_);
     const auto& c = ch_[channel];
-    if (!c.playing) return false;
     if (virtualMode_) return virtualNowMs_ < c.virtualBusyUntilMs;
-    return true;
+    return c.playing;
 }
 
 int AudioMixer::getVolume(int channel) const {

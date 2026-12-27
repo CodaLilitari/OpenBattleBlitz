@@ -221,6 +221,14 @@ struct MemberData {
     std::vector<uint32_t> paletteRGB; // 0x00RRGGBB
     int scriptIndex = -1;             // index into GameData::scripts
     uint32_t version = 1;
+
+    // Forked movie instances share artwork until Lingo requests a writable
+    // image or changes its registration point. HD textures stay immutable.
+    bool borrowedPixels = false;
+    void detachBitmap() {
+        if (borrowedPixels && bitmap) bitmap = std::make_shared<BitmapData>(*bitmap);
+        borrowedPixels = false;
+    }
 };
 
 struct CastLibData {

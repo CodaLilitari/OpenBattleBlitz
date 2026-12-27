@@ -91,7 +91,7 @@ struct Window {
     }
 
     void choose() {
-        auto dialog = gtk_file_chooser_native_new("Choose your original ZIP or game.dcr",
+        auto dialog = gtk_file_chooser_native_new("Choose your original ZIP or DCR movie",
             GTK_WINDOW(window),GTK_FILE_CHOOSER_ACTION_OPEN,"Open","Cancel");
         auto filter = gtk_file_filter_new();
         gtk_file_filter_set_name(filter,"Battle Blitz game data");
@@ -166,7 +166,7 @@ struct Window {
         bool ok = path && !self.model.busy();
         if (ok) self.source(path);
         else if (!self.model.busy()) {
-            self.model.error = "Drop one local ZIP, game.dcr or game folder.";
+            self.model.error = "Drop one local ZIP, DCR movie or game folder.";
             self.update();
         }
         // GTK_DEST_DEFAULT_DROP completes the transfer after this signal.

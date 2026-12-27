@@ -11,9 +11,11 @@ import java.io.File;
 
 public final class Smoke extends Instrumentation {
     private boolean privateGame;
+    private String peerPort;
     @Override public void onCreate(Bundle arguments) {
         super.onCreate(arguments);
         privateGame=arguments!=null && "yes".equals(arguments.getString("localGame"));
+        peerPort=privateGame?arguments.getString("loopbackPort"):null;
         start();
     }
     private static void require(boolean good, String reason) {
@@ -70,7 +72,7 @@ public final class Smoke extends Instrumentation {
             } catch (IllegalStateException expected) { /* expected */ }
             Controls.main(new String[0]);
             if (privateGame) {
-                new LocalPlay(this,(BattleActivity)app).run();
+                new LocalPlay(this,(BattleActivity)app).run(peerPort);
                 result.putString("game","OBB_LOCAL_OK");
             }
             runOnMainSync(app::finish);

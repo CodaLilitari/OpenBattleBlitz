@@ -10,7 +10,7 @@ namespace bb {
 class MobilePlayer {
 public:
     enum Flags { HD=1, Panels=2, Smooth=4, Touch=8, Fighting=16, Menu=32, Quit=64,
-                 Automatic=128, Check=256, Ready=512 };
+                 Automatic=128, Check=256, Ready=512, Versus=1024, Pair=2048, Picking=4096, LiveRound=8192 };
     explicit MobilePlayer(const std::filesystem::path& root);
     explicit MobilePlayer(GameData&& fixture);
     void soundAvailable(bool available);
@@ -20,7 +20,7 @@ public:
     void mouse(int type,int x,int y,double now);
     int advance(double now);
     const std::vector<uint32_t>& pixels();
-    void mix(int16_t* out,int frames) { engine_.audio().mixStereoS16(out,frames); }
+    void mix(int16_t* out,int frames) { ui_.audio.mixStereoS16(out,frames); }
     int ticks() const { return engine_.frameTickCount(); }
     std::string& updateText() { return ui_.updateText; }
     bool wantsUpdates() const { return ui_.prefs.automatic; }

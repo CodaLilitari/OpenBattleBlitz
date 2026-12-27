@@ -120,7 +120,12 @@ final class GameSurface extends SurfaceView implements SurfaceHolder.Callback, I
                     try { present(c,image,flags); }
                     finally { getHolder().unlockCanvasAndPost(c); }
                     // Route input against the last posted frame.
+                    boolean seatsChanged=((state^flags)&PAIR)!=0;
                     state=flags;
+                    if (seatsChanged) post(() -> {
+                        screen=0;
+                        sendPad(SystemClock.uptimeMillis());
+                    });
                 }
             }
         } catch (RuntimeException problem) {
@@ -147,15 +152,33 @@ final class GameSurface extends SurfaceView implements SurfaceHolder.Callback, I
         if ((flags&MENU)==0) {
             if ((flags&TOUCH)!=0 && (flags&FIGHT)!=0) {
                 button(c,m.pauseX,m.topY,.83f*m.r,"II",64);
-                button(c,m.dpadX-m.r,m.padY,.88f*m.r,"<",1);
-                button(c,m.dpadX+m.r,m.padY,.88f*m.r,">",2);
-                button(c,m.dpadX,m.padY+m.r,.88f*m.r,"v",4);
-                button(c,m.dpadX,m.padY-m.r,.88f*m.r,"^",8);
-                button(c,m.punchX,m.padY,1.07f*m.r,"Z",16);
-                button(c,m.kickX,m.padY,1.07f*m.r,"X",32);
+                if ((flags&PAIR)!=0) {
+                    for (int i=0;i<2;++i) {
+                        InputMap.Half p=m.halves[i];
+                        int shift=i*10;
+                        directions(c,p.left,p.y,p.r,shift);
+                        button(c,p.z,p.y,p.r,"Z",16<<shift);
+                        button(c,p.x,p.y,p.r,"X",32<<shift);
+                        button(c,p.c,p.cy,p.r,"C",512<<shift);
+                        paint.setColor(i==0?0xff4ce8dc:0xffff5369);
+                        paint.setTextSize(.80f*p.r);
+                        c.drawText(i==0?"P1":"P2",p.left,p.y+.28f*p.r,paint);
+                    }
+                } else {
+                    directions(c,m.dpadX,m.padY,m.r,0);
+                    button(c,m.punchX,m.padY,1.07f*m.r,"Z",16);
+                    button(c,m.kickX,m.padY,1.07f*m.r,"X",32);
+                    if ((flags&VERSUS)!=0) button(c,m.powerX,m.powerY,m.r,"C",512);
+                }
             }
             button(c,m.settingsX,m.topY,.83f*m.r,"...",256);
         }
+    }
+    private void directions(Canvas c,float x,float y,float r,int shift) {
+        button(c,x-r,y,.88f*r,"<",1<<shift);
+        button(c,x+r,y,.88f*r,">",2<<shift);
+        button(c,x,y+r,.88f*r,"v",4<<shift);
+        button(c,x,y-r,.88f*r,"^",8<<shift);
     }
     private void button(Canvas c,float x,float y,float r,String label,int bit) {
         boolean pressed=(lastMask&bit)!=0;
@@ -175,7 +198,7 @@ final class GameSurface extends SurfaceView implements SurfaceHolder.Callback, I
         if (running) queue.add(() -> RuntimeBridge.input(player,kind,a,b,time));
     }
     private void sendPad(long now) {
-        int mask=pads.state()|screen;
+        int mask=pads.state((state&PAIR)!=0)|screen;
         if (mask!=lastMask) { event(3,mask,0,now); lastMask=mask; }
     }
     void back() {
@@ -199,10 +222,11 @@ final class GameSurface extends SurfaceView implements SurfaceHolder.Callback, I
             boolean up=i==index && end;
             float x=e.getX(i),y=e.getY(i);
             int id=e.getPointerId(i);
-            int button=m.button(x,y);
+            boolean pair=(flags&PAIR)!=0;
+            int button=pair?m.pairedButton(x,y):m.button(x,y,(flags&VERSUS)!=0);
             if ((flags&MENU)!=0) button=0;
             else if ((flags&TOUCH)==0 || (flags&FIGHT)==0) button&=256;
-            boolean neutral=(flags&(MENU|TOUCH|FIGHT))==(TOUCH|FIGHT) && m.onStick(x,y);
+            boolean neutral=(flags&(MENU|TOUCH|FIGHT))==(TOUCH|FIGHT) && m.onStick(x,y,pair);
             if (begin && i==index && pointing<0 && button==0 && !neutral) pointing=id;
             if (id==pointing) {
                 int sx=m.stageX(x), sy=m.stageY(y);
@@ -227,6 +251,7 @@ final class GameSurface extends SurfaceView implements SurfaceHolder.Callback, I
         case KeyEvent.KEYCODE_BUTTON_START: return 64;
         case KeyEvent.KEYCODE_BUTTON_SELECT: return 128;
         case KeyEvent.KEYCODE_BUTTON_THUMBR: return 256;
+        case KeyEvent.KEYCODE_BUTTON_L2: case KeyEvent.KEYCODE_BUTTON_R2: return 512;
         default: return 0;
         }
     }
@@ -234,16 +259,29 @@ final class GameSurface extends SurfaceView implements SurfaceHolder.Callback, I
         boolean down=e.getAction()==KeyEvent.ACTION_DOWN;
         if (!down && e.getAction()!=KeyEvent.ACTION_UP) return super.dispatchKeyEvent(e);
         int key=e.getKeyCode();
-        if (padBit(key)!=0) {
+        boolean pad=e.isFromSource(InputDevice.SOURCE_GAMEPAD) || e.isFromSource(InputDevice.SOURCE_JOYSTICK);
+        if (padBit(key)!=0 && (pad || key<KeyEvent.KEYCODE_DPAD_UP ||
+                key>KeyEvent.KEYCODE_DPAD_RIGHT || !e.isFromSource(InputDevice.SOURCE_KEYBOARD))) {
             pads.set(e.getDeviceId(),key,down?padBit(key):0);
             sendPad(e.getEventTime());
             return true;
         }
         int code;
-        switch (key) {
-        case KeyEvent.KEYCODE_Z: code=6; break;
-        case KeyEvent.KEYCODE_X: code=7; break;
-        case KeyEvent.KEYCODE_P: code=35; break;
+        if (key>=KeyEvent.KEYCODE_A && key<=KeyEvent.KEYCODE_Z) {
+            int[] letters={0,11,8,2,14,3,5,4,34,38,40,37,46,45,31,35,12,15,1,17,32,9,13,7,16,6};
+            code=letters[key-KeyEvent.KEYCODE_A];
+        } else if (key>=KeyEvent.KEYCODE_0 && key<=KeyEvent.KEYCODE_9) {
+            int[] digits={29,18,19,20,21,23,22,26,28,25};
+            code=digits[key-KeyEvent.KEYCODE_0];
+        } else switch (key) {
+        case KeyEvent.KEYCODE_F8: code=241; break;
+        case KeyEvent.KEYCODE_PERIOD: code=47; break;
+        case KeyEvent.KEYCODE_MINUS: code=27; break;
+        case KeyEvent.KEYCODE_DEL: code=51; break;
+        case KeyEvent.KEYCODE_DPAD_LEFT: code=123; break;
+        case KeyEvent.KEYCODE_DPAD_RIGHT: code=124; break;
+        case KeyEvent.KEYCODE_DPAD_DOWN: code=125; break;
+        case KeyEvent.KEYCODE_DPAD_UP: code=126; break;
         case KeyEvent.KEYCODE_ENTER: code=36; break;
         case KeyEvent.KEYCODE_TAB: code=48; break;
         case KeyEvent.KEYCODE_SPACE: code=49; break;
@@ -259,6 +297,8 @@ final class GameSurface extends SurfaceView implements SurfaceHolder.Callback, I
         float x=e.getAxisValue(MotionEvent.AXIS_X), y=e.getAxisValue(MotionEvent.AXIS_Y);
         float hx=e.getAxisValue(MotionEvent.AXIS_HAT_X), hy=e.getAxisValue(MotionEvent.AXIS_HAT_Y);
         int stick=(x<-.31f || hx<0?1:0)|(x>.31f || hx>0?2:0)|(y>.31f || hy>0?4:0)|(y<-.31f || hy<0?8:0);
+        if (e.getAxisValue(MotionEvent.AXIS_LTRIGGER)>.5f || e.getAxisValue(MotionEvent.AXIS_RTRIGGER)>.5f ||
+            e.getAxisValue(MotionEvent.AXIS_GAS)>.5f || e.getAxisValue(MotionEvent.AXIS_BRAKE)>.5f) stick|=512;
         pads.set(e.getDeviceId(),-1,stick);
         sendPad(e.getEventTime());
         return true;

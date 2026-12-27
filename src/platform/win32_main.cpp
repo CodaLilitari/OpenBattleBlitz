@@ -54,6 +54,9 @@ void initXInput() {
 // Windows VK -> Director Mac virtual key code (from Iml32.dll table 0x69086BD4)
 int vkToMacCode(WPARAM vk) {
     switch (vk) {
+        case VK_F8: return bb::PlayerUi::VersusKey;
+        case VK_OEM_PERIOD: return 47;
+        case VK_OEM_MINUS: return 27;
         case VK_F10: return bb::PlayerUi::MenuKey;
         case VK_LEFT: return 123;
         case VK_RIGHT: return 124;
@@ -197,7 +200,7 @@ public:
     static constexpr int kNumBufs = 4;
     static constexpr int kFramesPerBuf = 512;
 
-    bool start(bb::AudioMixer* mixer) {
+    bool start(bb::PlayerAudio* mixer) {
         mixer_ = mixer;
         event_ = CreateEventW(nullptr, FALSE, FALSE, nullptr);
         if (!event_) return false;
@@ -285,7 +288,7 @@ private:
         running_.store(false);
     }
 
-    bb::AudioMixer* mixer_ = nullptr;
+    bb::PlayerAudio* mixer_ = nullptr;
     int prepared_ = 0;
     HWAVEOUT hwo_ = nullptr;
     HANDLE event_ = nullptr;
@@ -333,7 +336,7 @@ struct AppState {
                       !options.hd ? "Original" : game.textureCount ? "HD pack" : "Ink 2x",
                       !game.soundCount ? "" : engine->audio().isEnhanced() ? " | F4: HD audio" : " | F4: Original audio",
                       !audioOut.available() ? "No audio device" : engine->audio().isMuted() ? "Muted" : "Audio On",
-                      ui.prefs.panels ? "Panels" : "Classic", ui.open() ? "Quick settings" : "F10: Settings");
+                      ui.prefs.panels ? "Panels" : "Classic", ui.versus() ? "Versus" : ui.open() ? "Quick settings" : "F8: Versus | F10: Settings");
         SetWindowTextW(hwnd, utf8ToUtf16(buf).c_str());
     }
 
@@ -479,13 +482,13 @@ struct AppState {
 
         // The current session and audio remain alive if a dropped file is rejected.
         audioOut.stop();
+        ui={};
         engine.reset();
         controller.focus(GetForegroundWindow() == hwnd);
         input = {};
         game = std::move(newGame);
         engine = std::make_unique<bb::DirectorEngine>(&game);
         bb::registerStaticRecompiledScripts(*engine);
-        ui={};
         try { ui.configure(bb::setup::home(),*engine,options.hd); }
         catch (const std::exception&) { ui.configure({},*engine,options.hd); }
         ui.fullscreen=fullscreen;
@@ -494,7 +497,7 @@ struct AppState {
             cursorId = id;
             if (hwnd) PostMessageW(hwnd, WM_SETCURSOR, reinterpret_cast<WPARAM>(hwnd), MAKELPARAM(HTCLIENT, WM_MOUSEMOVE));
         });
-        if (!audioOut.start(&engine->audio())) engine->audio().setVirtualClock(true, 0.0);
+        if (!audioOut.start(&ui.audio)) engine->audio().setVirtualClock(true, 0.0);
         engine->startMovie();
         if (rememberSource) saveDataPath(path);
         updateTitle();
@@ -725,14 +728,15 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int nCmdShow) {
         if (curReal >= nextTickReal) {
             const double gameClock = bb::DirectorEngine::frameTimeMs(tick + 1);
             app.updates.poll(app.ui);
-            const bool wasOpen=app.ui.open(), hadFocus=app.ui.focusedSprite()!=0;
+            const bool wasOpen=app.ui.open(), hadFocus=app.ui.focusedSprite()!=0, wasVersus=app.ui.versus()!=nullptr;
             auto kts = app.ui.take(app.input,*app.engine,nextTickReal);
             for (auto opt=app.ui.pop();opt!=AppState::Option::None;opt=app.ui.pop()) app.apply(opt);
-            if (wasOpen!=app.ui.open()) {
+            app.controller.paired(app.ui.versus() && app.ui.versus()->localPair());
+            if (wasOpen!=app.ui.open() || wasVersus!=(app.ui.versus()!=nullptr)) {
                 app.updateTitle();
                 PostMessageW(app.hwnd,WM_SETCURSOR,reinterpret_cast<WPARAM>(app.hwnd),MAKELPARAM(HTCLIENT,WM_MOUSEMOVE));
             }
-            if (app.ui.open()) schedule.hold(tick,curReal);
+            if (app.ui.open()) schedule.hold(tick,nextTickReal);
             else app.engine->runTick(gameClock,kts);
 
             if (wasOpen || app.ui.open() || hadFocus || app.ui.focusedSprite() ||

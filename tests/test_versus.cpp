@@ -1,0 +1,219 @@
+// Exercises the live movie and independent controls. Supply your installation or ZIP.
+#include "platform/versus_fight.hpp"
+#include "platform/pixel_font.hpp"
+#include "extract/zip_reader.hpp"
+#include <array>
+#include <cassert>
+#include <cmath>
+#include <iostream>
+#include <set>
+using namespace bb;
+using namespace bb::versus;
+
+int main(int argc, char** argv) {
+    if (argc < 2) return 2;
+    ZipArchive zip;
+    GameData game;
+    std::string error;
+    if (!loadGamePackage(argv[1], zip, error) || !loadGameData(zip, game, error)) {
+        std::cerr << error << "\n";
+        return 1;
+    }
+    const bool requireStatic=argc>2 && std::string_view(argv[argc-1])=="--require-static";
+    if (requireStatic) {
+        Fight probe(game,{11,14,9});
+        if (!probe.ready() || !probe.isStatic()) {
+            std::cerr<<"Versus has no complete matching static table\n";
+            return 7;
+        }
+        --argc;
+    }
+    if (argc==3 && std::string_view(argv[2])=="--matrix") {
+        // A coverage sweep of all human pairings, including all mirrors and
+        // villain-first fights. Script names prove the selected rig loaded.
+        for (int i=1; i<=FighterCount; ++i) for (int j=1;j<=FighterCount;++j) {
+            int area=6+(i+2*j)%5;
+            Fight f(game, {i,j,area});
+            assert(f.ready());
+            for (int n=0; n<139; ++n)
+                f.advance(n==125?Power:0, n==125?Power:0);
+            const auto& a=f.state().side[0]; const auto& b=f.state().side[1];
+            if (a.id!=i || b.id!=j || f.state().phase!=2 || a.channel==b.channel ||
+                a.recharge<=0 || b.recharge<=0 || !f.stage().sprite(a.channel).member ||
+                !f.stage().sprite(b.channel).member) {
+                std::cerr << "Failed pair " << i << " " << j << " " << area << " "
+                          << a.recharge << " " << b.recharge << "\n";
+                return 8;
+            }
+            std::cout << i << " " << j << " " << area << " " << f.checksum() << std::endl;
+        }
+        return 0;
+    }
+    if (argc==3 && std::string_view(argv[2])=="--powers") {
+        for (int id=1; id<=FighterCount; ++id) {
+            Fight f(game, {id,2,6});
+            assert(f.ready());
+            bool moved=false;
+            for (int t=0;t<285;++t) {
+                f.advance(t>=127 ? Power : 0, 0);
+                moved |= f.state().side[0].move!=1;
+            }
+            const auto& a=f.state().side[0]; const auto& b=f.state().side[1];
+            assert(moved && !a.recharge && !a.fx);
+            if (id>OriginalCount) assert(b.hp<1000);
+            if (id==RedX) assert(a.x>b.x);
+            if (id==Slade) assert(a.x>0);
+            std::cout << id << " " << a.x << " " << b.hp << " " << f.checksum() << "\n";
+        }
+        for (auto [id,defend] : std::array<std::pair<int,int>,4>{{
+                {Terra,Up},{Terra,Right},{Terra,Down},{Blackfire,Down}}}) {
+            Fight f(game, {id,1,6});
+            for (int t=0;t<175;++t)
+                f.advance(t==127?Power:0, t>=124 && t<158?defend:0);
+            auto hp=f.state().side[1].hp;
+            std::cout<<"Defense "<<id<<" "<<defend<<" "<<hp<<"\n";
+            if (defend==Down) assert(hp>(id==Terra?835:865));
+            else assert(hp==1000);
+        }
+        Fight stunned(game,{RedX,1,9});
+        for (int n=0;n<134;++n) stunned.advance(n==125?Power:0, n==133?Power:0);
+        const auto& robin=stunned.state().side[1];
+        assert(robin.hp<1000 && robin.move==8 && !robin.recharge);
+        Fight cpu(game,{1,Terra,8,true});
+        assert(cpu.ready());
+        for (int t=0;t<355;++t) cpu.advance(0,0);
+        assert(cpu.state().side[0].hp<1000 || cpu.state().side[1].x!=150);
+        return 0;
+    }
+    assert(argc==2);
+    // A weak hit interrupts Gizmo's takeoff before his feet leave the floor.
+    // Follow the failed attempt through the next AI decision. An air landing
+    // from ground level used to put him 40 pixels below the stage by tick 351.
+    {
+        Fight f(game,{5,7,7,true,12349});
+        assert(f.ready());
+        bool takeoff=false, stunned=false;
+        for (int t=0; t<500; ++t) {
+            const auto& a=f.state().side[0];
+            const auto& b=f.state().side[1];
+            int walk=std::abs(b.x-a.x)>75 ? (b.x>a.x ? Right : Left) : 0;
+            int input=t<299 ? walk | (t%10<4 ? Punch : 0) : Left;
+            f.advance(input,0);
+            if (b.move==22 && b.y==0) takeoff=true;
+            if (takeoff && b.move==8 && b.y==0) stunned=true;
+            if ((b.move==23 && b.age==1 && b.y>=0) || b.y>=40) {
+                std::cerr<<"Invalid Gizmo landing at tick "<<f.state().tick<<" y="<<b.y<<"\n";
+                return 8;
+            }
+        }
+        assert(takeoff && stunned && f.state().phase==2);
+    }
+    // Uninterrupted takeoff, hover, then an intentional landing from the air.
+    {
+        Fight f(game,{5,7,7});
+        bool hovered=false, landed=false;
+        for (int t=0; t<200; ++t) {
+            f.advance(0,(t==125 || t==160) ? Kick : 0);
+            const auto& b=f.state().side[1];
+            if (b.move==21 && b.y==-40) hovered=true;
+            if (hovered && b.move==23 && b.age==1 && b.y==-40) landed=true;
+        }
+        assert(hovered && landed && f.state().side[1].y==0 && f.state().side[1].move==1);
+    }
+    assert(!MatchConfig{ }.cpu);
+    for (MatchConfig bad : { MatchConfig{0, 1, 6}, {1, 15, 6}, {1, 4, 5}, {14, 3, 11} })
+        assert(!bad.valid());
+    DirectorEngine solo(&game);
+    solo.audio().setVirtualClock(true);
+    solo.startMovie();
+    for (int i = 1; i <= 3; ++i) solo.runTick(DirectorEngine::frameTimeMs(i));
+    const auto still = solo.stage().framebuffer();
+    const auto seed = solo.getRandomSeed();
+    std::array<int16_t, 2940> audio{};
+    bool audible = false;
+    // These two use the same movement rig. Their rendered outfits must
+    // differ while the original, script-visible pose remains intact.
+    {
+        Fight normal(game, {1, 6, 6}), red(game, {RedX, 6, 6});
+        assert(normal.ready() && red.ready());
+        bool captured = false;
+        for (int t=0; t<155; ++t) {
+            auto action = uint8_t(t>=108 && t<113 ? Punch : 0);
+            normal.advance(action,0);
+            red.advance(action,0);
+            const auto& s=red.state().side[0];
+            auto base=normal.stage().sprite(s.channel).member;
+            auto suit=red.stage().sprite(s.channel).member;
+            assert(base && suit && base->name==suit->name);
+            assert(s.x==normal.state().side[0].x && s.y==normal.state().side[0].y);
+            if (suit->lowerName=="robin_punch_03") {
+                assert(normal.stage().framebuffer()!=red.stage().framebuffer());
+                captured=true;
+            }
+        }
+        assert(captured);
+    }
+    // Symmetric Raven match on a third character's stage. Only P2 acts.
+    Fight f(game, {2, 2, 8});
+    if (!f.ready()) { std::cerr << f.error() << "\n"; return 3; }
+    assert(f.state().side[0].hp == 1000 && f.state().side[1].hp == 1000);
+    for (int t = 0; t < 260; ++t) {
+        f.advance(0, t < 92 ? 0 : t < 150 ? Left : (t % 10 < 4 ? Punch : 0));
+        f.audio().mixStereoS16(audio.data(), int(audio.size()/2));
+        for (auto sample : audio) audible |= sample != 0;
+        if (t == 115) { // Before body collision pushes the idle opponent.
+            assert(f.state().side[1].x < 100 && f.state().side[1].move == 2);
+            assert(f.state().side[0].x == -150);
+        }
+    }
+    assert(audible);
+    assert(f.state().side[0].hp < 1000 && f.state().side[1].hp == 1000);
+    bool sawBanner=false;
+    for (int n = 0; n < 2100 && !f.finished(); ++n) {
+        f.advance(0, (n % 90 < 26 ? Left : 0) | (n % 10 < 4 ? Punch : 0));
+        const auto& name=f.stage().sprite(8);
+        if (!sawBanner && f.state().side[1].wins==1 && name.visible &&
+            name.isPresent() && name.member->lowerName=="txt_win_mammoth" &&
+            name.locH==300 && name.locV==200) {
+            // Original script uses the arena's faction label. Verify that
+            // the actual rendered banner instead identifies the winner.
+            std::vector<uint32_t> letters(304*32);
+            bb::ui::Canvas canvas{letters,304,32,1};
+            canvas.text(22,5,"P2",bb::ui::navy,3);
+            canvas.text(141,5,"RAVEN",bb::ui::ice,3);
+            auto& image=f.stage().framebuffer();
+            for (int y=0;y<32;++y) for (int x=0;x<304;++x) {
+                auto want=letters[y*304+x];
+                if (want && (image[(162+y)*600+148+x]&0xffffff)!=(want&0xffffff)) {
+                    std::cerr<<"Incorrect P2 Raven round banner at tick "<<f.state().tick<<"\n";
+                    return 9;
+                }
+            }
+            sawBanner=true;
+        }
+    }
+    assert(sawBanner);
+    assert(f.finished() && f.state().winner == 2 && f.state().side[1].wins == 2);
+    auto frozen = f.checksum();
+    f.advance(Kick, Right);
+    assert(frozen == f.checksum());
+    assert(still == solo.stage().framebuffer() && seed == solo.getRandomSeed());
+    std::cout << "P2 won the mirror, " << f.state().tick << " ticks, " << frozen << "\n";
+
+    // Same inputs, same fight, despite different audio device state and display frequency.
+    Fight a(game, {6, 1, 10}), b(game, {6, 1, 10});
+    assert(a.ready() && b.ready());
+    for (int t = 0; t < 265; ++t) {
+        int buttons = t < 92 ? 0 : t < 146 ? Right : (t%10 < 4 ? Kick : 0);
+        a.advance(buttons, 0);
+        b.advance(buttons, 0);
+        a.audio().mixStereoS16(audio.data(), int(audio.size()/2));
+        (void)a.stage().displayBuffer(true);
+        if (a.checksum() != b.checksum()) {
+            std::cerr << "Different peer state at tick " << t + 1 << "\n";
+            return 4;
+        }
+    }
+    assert(a.state().side[0].hp == 1000 && a.state().side[1].hp < 1000);
+    std::cout << "Independent peer checksums agree, " << a.checksum() << "\n";
+}

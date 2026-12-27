@@ -40,6 +40,7 @@ void buttons() {
         input.keyboard(code,true,0); input.keyboard(code,false,0);
         return ui.take(input,engine,5);
     };
+    check(key(35).size()==2 && ui.focusedSprite()==0,"P must reach original key combos");
     key(48);
     check(ui.focusedSprite()==1,"tab reaches first button");
     key(124);
@@ -110,6 +111,73 @@ void playback() {
     mixer.mixStereoS16(samples.data(),1);
     check(samples[0]==1500 && samples[1]==1500,"volume acts on both channels after resume");
 }
+// A letter consumed as a menu shortcut can silently break the original
+// combo detector. Send ordinary, timed keyboard input through the live UI.
+void secrets(GameData& game) {
+    DirectorEngine vm(&game);
+    vm.audio().setVirtualClock(true);
+    vm.setRandomSeed(12345);
+    vm.startMovie();
+    LiveInput input;
+    PlayerUi ui;
+    auto step = [&]() {
+        double end = DirectorEngine::frameTimeMs(vm.frameTickCount()+1);
+        vm.runTick(end, ui.take(input,vm,end));
+    };
+    auto click = [&](int tick, int x, int y) {
+        while (vm.frameTickCount() < tick-1) step();
+        vm.setMousePos(x,y);
+        step(); step();
+        vm.queueMouseEvent(MouseEvent::Type::Down,x,y);
+        step(); step();
+        vm.queueMouseEvent(MouseEvent::Type::Up,x,y);
+        step();
+    };
+    auto g=vm.getGlobal("g");
+    auto prop=[&](LVal o, const std::string& k) { return vm.getObjProp(o,k); };
+    auto type=[&](std::string text) {
+        for (char ch : text) {
+            int key=prop(g,std::string("KEYCODE_")+ch).toInt();
+            input.keyboard(key,true,vm.clockMs()+1); step();
+            input.keyboard(key,false,vm.clockMs()+1); step(); step();
+        }
+    };
+    auto flags=[&](std::string key) {
+        auto players=prop(g,key).list;
+        int id=prop(g,"playerID").toInt();
+        check(players && id>0 && int(players->items.size())>=id,"missing progress row");
+        auto row=players->items.at(id-1).list;
+        check(row && row->items.size()==10,"unexpected roster length");
+        std::string result;
+        for (const auto& item : row->items) result+=item.toInt()?'1':'0';
+        return result;
+    };
+    click(30,300,381); click(130,300,383); click(230,124,355);
+    while (vm.frameTickCount()<286) step();
+    check(flags("unlockedEnemies")=="1000010000","original initial enemy mask");
+    type("EATIT");
+    check(flags("unlockedEnemies")=="1000010000","unused combo changed unlocks");
+    type("OPENALL");
+    check(flags("unlockedEnemies")=="1111111111","OPENALL should unlock all ten rival slots");
+    type("SPEEDYWIN");
+    check(flags("defeatedEnemies")=="0000011111","SPEEDYWIN should defeat five villains");
+    click(410,108,302); click(470,302,129);
+    while (vm.frameTickCount()<850 && vm.currentFrame()!=726) step();
+    auto screen=prop(prop(g,"main"),"screen");
+    check(prop(screen,"gamestage").toInt()==2,"fight must be live before toggling AI");
+    auto enabled=[&]() { return vm.callObj("isEnabled",{prop(screen,"enemyadapter")},true).toInt(); };
+    int before=enabled();
+    type("STANDSTILL");
+    check(enabled()!=before,"STANDSTILL toggles the opponent");
+    type("SHOWFPS");
+    check(vm.callObj("isFPS",{prop(screen,"hud")},true).toInt()==1,"SHOWFPS toggles the counter");
+    type("THERECANBEONLYONE");
+    check(prop(prop(screen,"player"),"naturaldefense").toInt()==100,"invulnerability");
+    type("GOTITANS"); type("GOVILLAINS");
+    for (auto key : {"player","enemy"})
+        check(prop(prop(screen,key),"health").toInt()==100,"reduced health");
+}
+
 void traverse(const char* package) {
     GameData game;
     ZipArchive source;
@@ -151,6 +219,7 @@ void traverse(const char* package) {
     input.controller(6,true,vm.clockMs());
     auto keys=ui.take(input,vm,vm.clockMs()+1);
     check(keys.size()==1 && keys[0].macCode==6 && keys[0].down,"punch must reach combat");
+    secrets(game);
 }
 }
 int main(int argc,char** argv) {

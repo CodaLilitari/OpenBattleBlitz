@@ -23,7 +23,7 @@ Android may ask you to allow installs from OpenBattleBlitz. If you prefer to lea
 
 ## Desktop storage and rollback
 
-The original player directory stays intact. A successful download stages the new player and its recipe in `updates/VERSION` under the [local data directory](setup.md#storage-and-repair). It leaves your installed game, generated packs, preferences and command-line tools in place. Download the complete matching archive if you also want the new tools and documentation.
+The original player directory stays intact. A successful download stages the new player and its recipe in `updates/VERSION` under the [local data directory](setup.md#storage-and-repair). It leaves your installed game, generated packs, preferences and command-line tools in place. Download the complete matching archive if you also want the new tools and documentation, including the optional [Versus relay](versus.md#private-relay).
 
 To skip both cached versions and the network, launch the executable in your original extraction directory with **`--no-update` as the first argument**.
 

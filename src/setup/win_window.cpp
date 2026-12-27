@@ -133,7 +133,7 @@ struct Window {
         OPENFILENAMEW dialog{};
         dialog.lStructSize = sizeof(dialog);
         dialog.hwndOwner = handle;
-        dialog.lpstrTitle = L"Choose your original ZIP or game.dcr";
+        dialog.lpstrTitle = L"Choose your original ZIP or DCR movie";
         dialog.lpstrFilter = L"Battle Blitz game data\0*.zip;*.dcr\0All files\0*.*\0";
         dialog.lpstrFile = path;
         dialog.nMaxFile = DWORD(std::size(path));
@@ -242,7 +242,7 @@ struct Window {
                 file.resize(DragQueryFileW(drop,0,file.data(),UINT(file.size())));
                 changeSource(file);
             } else if (!model.busy()) {
-                model.error = "Drop one ZIP, game.dcr or game folder.";
+                model.error = "Drop one ZIP, DCR movie or game folder.";
                 update();
             }
             DragFinish(drop);

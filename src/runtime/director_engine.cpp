@@ -700,6 +700,7 @@ LVal DirectorEngine::getObjProp(const LVal& obj, const std::string& propName) {
                     auto im = std::make_shared<LImage>(std::max(1, m.width), std::max(1, m.height));
                     return LVal::makeImageRef(im);
                 }
+                obj.mem->detachBitmap();
                 auto im = std::make_shared<LImage>(m.bitmap);
                 return LVal::makeImageRef(im);
             }
@@ -811,6 +812,7 @@ void DirectorEngine::setObjProp(const LVal& obj, const std::string& propName, co
                 obj.mem->regX = lingoInteger(val.pt->locH);
                 obj.mem->regY = lingoInteger(val.pt->locV);
                 if (obj.mem->bitmap) {
+                    obj.mem->detachBitmap();
                     obj.mem->bitmap->regX = obj.mem->regX;
                     obj.mem->bitmap->regY = obj.mem->regY;
                 }
@@ -825,6 +827,7 @@ void DirectorEngine::setObjProp(const LVal& obj, const std::string& propName, co
                 if (srcPx) bmp->pixels.assign(srcPx, srcPx + size_t(bmp->width) * bmp->height);
                 bmp->version = ++obj.mem->version;
                 obj.mem->bitmap = bmp;
+                obj.mem->borrowedPixels = false;
                 obj.mem->width = bmp->width;
                 obj.mem->height = bmp->height;
                 obj.mem->type = MemberType::Bitmap;

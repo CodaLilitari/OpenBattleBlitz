@@ -4,6 +4,7 @@
 #endif
 #include "player_ui.hpp"
 #include "version.hpp"
+#include "pixel_font.hpp"
 #include <chrono>
 #include <fstream>
 
@@ -16,7 +17,7 @@
 
 namespace bb {
 namespace {
-constexpr int firstRow=70, step=26, rowCount=int(PlayerUi::Action::Quit);
+constexpr int firstRow=70, step=24, rowCount=int(PlayerUi::Action::Quit);
 using Action=PlayerUi::Action;
 struct Target {
     int channel, x, y, hitX, hitY;
@@ -61,7 +62,15 @@ std::vector<Target> controls(const DirectorEngine& engine) {
     return out;
 }
 
-bool accept(int code) { return code==36 || code==6 || code==49 || code==35; }
+bool title(const DirectorEngine& engine) {
+    for (int id=1; id<=kChannelCount; ++id) {
+        const auto& s=engine.stage().sprite(id);
+        if (s.visible && s.member && s.member->castLib==10 &&
+            (s.member->number==53 || (s.member->number>=35 && s.member->number<=38))) return true;
+    }
+    return false;
+}
+bool accept(int code) { return code==36 || code==6 || code==49; }
 bool arrow(int code) { return code>=123 && code<=126; }
 } // namespace
 
@@ -105,6 +114,7 @@ bool PlayerPreferences::save(const std::filesystem::path& root) const {
 }
 
 void PlayerUi::configure(const std::filesystem::path& settings, DirectorEngine& engine, bool picture) {
+    audio.route(engine.audio());
     root=settings;
     prefs=PlayerPreferences::read(settings);
     hd=picture;
@@ -183,9 +193,31 @@ void PlayerUi::toggle(DirectorEngine& engine) {
     engine.audio().suspend(active_);
 }
 
+void PlayerUi::enterVersus(DirectorEngine& engine) {
+    if (!active_) toggle(engine);
+    active_=false;
+    focus_=0;
+    titlePressed_=false;
+    hub_=std::make_unique<versus::Hub>(engine.game(),mobile);
+}
+
+void PlayerUi::soundFocus(DirectorEngine& engine,bool active) {
+    auto& mixer=engine.audio();
+    mixer.suspend(!active || open());
+    if (hub_ && hub_->room().fight()) {
+        auto& match=hub_->room().fight()->audio();
+        match.setMaster(prefs.volume);
+        if (match.isEnhanced()!=mixer.isEnhanced()) match.setEnhanced(mixer.isEnhanced());
+        if (match.isMuted()!=mixer.isMuted()) match.setMuted(mixer.isMuted());
+        match.suspend(!active || hub_->muted());
+        audio.route(mixer,hub_->room().fight());
+    } else audio.route(mixer);
+}
+
 void PlayerUi::activate(DirectorEngine& engine,int direction) {
     auto action=Action(row_+1);
     if (direction && action!=Action::Volume) return;
+    if (action==Action::Versus) { enterVersus(engine); return; }
     if (action==Action::Resume) { toggle(engine); return; }
     if (action==Action::Quit && !confirm_) { confirm_=true; return; }
     if (action==Action::Volume) {
@@ -198,7 +230,17 @@ void PlayerUi::activate(DirectorEngine& engine,int direction) {
 
 bool PlayerUi::handle(DirectorEngine& engine,int code,bool down,MouseEvent mouse) {
     if (code<0) {
-        if (!active_) { focus_=0; return false; }
+        if (!active_) {
+            focus_=0;
+            bool over=mouse.x>=430 && mouse.x<590 && mouse.y>=364 && mouse.y<400 && title(engine);
+            if (mouse.type==MouseEvent::Type::Down) titlePressed_=over;
+            if (mouse.type==MouseEvent::Type::Up && titlePressed_) {
+                titlePressed_=false;
+                if (over) enterVersus(engine);
+                return true;
+            }
+            return over || titlePressed_;
+        }
         int y=mouse.y-firstRow;
         const int row=(mouse.x>=94 && mouse.x<506 && y>=0 && y<step*rowCount)?y/step:-1;
         if (row>=0 && row_!=row) { row_=row; confirm_=false; }
@@ -214,14 +256,15 @@ bool PlayerUi::handle(DirectorEngine& engine,int code,bool down,MouseEvent mouse
         swallowed_[code]=false;
         return eat;
     }
-    if (code==MenuKey || (active_ && (code==53 || code==7))) {
+    if (code==VersusKey) enterVersus(engine);
+    else if (code==MenuKey || (active_ && (code==53 || code==7))) {
         toggle(engine);
     } else if (active_) {
         if (code==125 || code==126 || code==48) {
             row_=(row_+rowCount+(code==126?-1:1))%rowCount;
             confirm_=false;
         }
-        if (accept(code) || code==123 || code==124) activate(engine,code==123?-1:code==124?1:0);
+        if (accept(code) || code==35 || code==123 || code==124) activate(engine,code==123?-1:code==124?1:0);
     } else if (!navigate(engine,code)) return false;
     swallowed_[code]=true;
     return true;
@@ -229,8 +272,21 @@ bool PlayerUi::handle(DirectorEngine& engine,int code,bool down,MouseEvent mouse
 
 std::vector<KeyTransition> PlayerUi::take(LiveInput& input,DirectorEngine& engine,double through) {
     if (focus_ && (!clickable(engine,focus_) || inFight(engine))) focus_=0;
-    auto keys=input.take(engine,through,[&](int c,bool d,MouseEvent m){return handle(engine,c,d,m);});
-    if (active_) keys.clear();
+    auto keys=input.take(engine,through,[&](int c,bool d,MouseEvent m,bool pad) {
+        if (hub_) {
+            if (c>=0) swallowed_[c]=d;
+            hub_->handle(c,d,m,pad);
+            return true;
+        }
+        if (c>=GamepadState::SecondPad && c<=GamepadState::PowerKey) return true;
+        return handle(engine,c,d,m);
+    });
+    if (open()) keys.clear();
+    if (hub_) {
+        hub_->tick(uint64_t(std::max(through,0.)));
+        if (hub_->done()) hub_.reset();
+        soundFocus(engine,true);
+    }
     return keys;
 }
 
@@ -242,50 +298,7 @@ PlayerUi::Action PlayerUi::pop() {
 }
 
 namespace {
-// Small, original 5 by 7 capitals shared by the three front ends.
-constexpr unsigned char font[][7]={
-    {14,17,17,31,17,17,17},{30,17,17,30,17,17,30},{15,16,16,16,16,16,15},
-    {30,17,17,17,17,17,30},{31,16,16,30,16,16,31},{31,16,16,30,16,16,16},
-    {15,16,16,19,17,17,15},{17,17,17,31,17,17,17},{31,4,4,4,4,4,31},
-    {7,2,2,2,2,18,12},{17,18,20,24,20,18,17},{16,16,16,16,16,16,31},
-    {17,27,21,21,17,17,17},{17,25,21,21,19,17,17},{14,17,17,17,17,17,14},
-    {30,17,17,30,16,16,16},{14,17,17,17,21,18,13},{30,17,17,30,20,18,17},
-    {15,16,16,14,1,1,30},{31,4,4,4,4,4,4},{17,17,17,17,17,17,14},
-    {17,17,17,17,17,10,4},{17,17,17,21,21,21,10},{17,17,10,4,10,17,17},
-    {17,17,10,4,4,4,4},{31,1,2,4,8,16,31},
-    {14,17,19,21,25,17,14},{4,12,4,4,4,4,14},{14,17,1,2,4,8,31},
-    {30,1,1,14,1,1,30},{2,6,10,18,31,2,2},{31,16,16,30,1,1,30},
-    {14,16,16,30,17,17,14},{31,1,2,4,8,8,8},{14,17,17,14,17,17,14},
-    {14,17,17,15,1,1,14},{25,25,2,4,8,19,19},{0,0,0,31,0,0,0},
-    {0,0,0,0,0,12,12},{1,2,2,4,8,8,16},{4,4,4,4,4,0,4},
-    {2,4,8,16,8,4,2},{8,4,2,1,2,4,8},{0,0,4,0,4,0,0}
-};
-constexpr uint32_t navy=0xff091626, ice=0xffeefbfc, mint=0xff4ce8dc,
-                   steel=0xff194763, honey=0xffffce45;
-struct Canvas {
-    std::vector<uint32_t>& image;
-    int width,height,scale;
-    void box(int x,int y,int w,int h,uint32_t c) {
-        int x0=std::max(0,x), x1=std::min(width,x+w);
-        if (x0>=x1) return;
-        for (int i=std::max(y,0)*scale;i<std::min(y+h,height)*scale;++i)
-            std::fill_n(&image[(i*width+x0)*scale],(x1-x0)*scale,c);
-    }
-    void text(int x,int y,std::string_view label,uint32_t c,int zoom=2) {
-        constexpr std::string_view glyphs="ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789%-./!<>:";
-        static_assert(glyphs.size()==std::size(font));
-        for (unsigned char ch:label) {
-            auto i=glyphs.find(char(std::toupper(ch)));
-            if (i!=std::string_view::npos) {
-                for (int r=0;r<7;++r)
-                    for (int j=0;j<5;++j)
-                        if (font[i][r] & (16>>j)) box(x+j*zoom,y+r*zoom,zoom,zoom,c);
-            }
-            x+=zoom*6;
-        }
-    }
-};
-
+using namespace bb::ui;
 std::vector<uint32_t> skyline(bool right) {
     constexpr int w=PlayerUi::PanelWidth,h=PlayerUi::PanelHeight;
     std::vector<uint32_t> image(w*h);
@@ -328,8 +341,10 @@ const std::vector<uint32_t>& PlayerUi::panel(bool right) {
 
 const std::vector<uint32_t>& PlayerUi::pixels(const DirectorEngine& engine,bool enhanced) {
     const auto& stage=engine.stage();
+    if (hub_) return hub_->pixels(stage.displayScale(enhanced));
     const auto& source=stage.displayBuffer(enhanced);
-    if (!active_ && !focus_) return source;
+    const bool showTitle=!active_ && title(engine);
+    if (!active_ && !focus_ && !showTitle) return source;
     surface_=source;
     Canvas c{surface_,stage.width(),stage.height(),stage.displayScale(enhanced)};
     if (active_) {
@@ -347,10 +362,10 @@ const std::vector<uint32_t>& PlayerUi::pixels(const DirectorEngine& engine,bool 
             "< "+std::to_string(prefs.volume)+"% >",engine.audio().isMuted()?"ON":"OFF",
             prefs.sharp?"SHARP":"SMOOTH",prefs.panels?"SKYLINE":"BLACK",
             mobile?(touch?"ON":"OFF"):(fullscreen?"FULLSCREEN":"WINDOWED"),
-            !allowUpdates?(prefs.automatic?"TURN OFF":"OFFLINE"):prefs.automatic?"ON":"OFF",updateText,confirm_?"PRESS AGAIN":""};
+            !allowUpdates?(prefs.automatic?"TURN OFF":"OFFLINE"):prefs.automatic?"ON":"OFF",updateText,"LOCAL / ONLINE",confirm_?"PRESS AGAIN":""};
         const std::string updateLabel=std::string("UPDATE ")+playerVersion;
         const char* labels[rowCount]={"RESUME","PICTURE","SOUND","VOLUME","MUTE","FILTER","SIDE PANELS",
-                                      mobile?"TOUCH PAD":"DISPLAY","AUTO UPDATE",updateLabel.c_str(),mobile?"BACK TO SETUP":"QUIT"};
+                                      mobile?"TOUCH PAD":"DISPLAY","AUTO UPDATE",updateLabel.c_str(),"VERSUS",mobile?"BACK TO SETUP":"QUIT"};
         for (int i=0;i<rowCount;++i) {
             int y=firstRow+step*i;
             bool selected=i==row_;
@@ -371,6 +386,15 @@ const std::vector<uint32_t>& PlayerUi::pixels(const DirectorEngine& engine,bool 
             c.box(x-(i<0?0:11),y-1,12,3,honey);
             c.box(x-1,y-(j<0?0:11),3,12,honey);
         }
+    }
+    if (showTitle) {
+        bb::versus::Ink pen(surface_.data(),c.width*c.scale,c.height*c.scale,c.scale);
+        pen.poly(honey,{{444,369},{592,369},{581,397},{433,397}});
+        pen.poly(navy,{{438,365},{588,365},{577,394},{427,394}});
+        pen.poly(mint,{{440,367},{585,367},{575,392},{430,392}});
+        pen.poly(navy,{{539,367},{585,367},{575,392},{529,392}});
+        c.text(448,373,"VERSUS",navy);
+        c.text(545,373,mobile?">":"F8",honey);
     }
     return surface_;
 }

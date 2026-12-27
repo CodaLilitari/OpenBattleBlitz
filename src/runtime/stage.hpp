@@ -1,6 +1,7 @@
 #pragma once
 #include <array>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <string>
 #include <unordered_map>
@@ -141,6 +142,11 @@ public:
     int spriteAt(int x, int y) const;
     bool spriteHit(const SpriteChannel& s, int x, int y) const;
 
+    // Optional drawing substitution. Movie lookups, registration, collision
+    // masks and hit testing always see the untouched channel.
+    using Costume = std::function<std::shared_ptr<MemberData>(const SpriteChannel&)>;
+    void setCostume(Costume fn) { costume_ = std::move(fn); invalidateStage(); }
+
     // Render all dirty update rects into fb_
     void render();
 
@@ -151,6 +157,8 @@ public:
     bool savePng(const std::string& path, bool hd = false) const;
 
 private:
+    Costume costume_;
+    void syncChannel(int ch, const SpriteChannel& s);
     struct DrawnState {
         std::string key;
         LRect rect;

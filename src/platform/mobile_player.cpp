@@ -38,7 +38,7 @@ void MobilePlayer::soundAvailable(bool available) {
 void MobilePlayer::focus(bool on,double now) {
     focused_=on;
     reset_=true;
-    engine_.audio().suspend(!on || ui_.open());
+    ui_.soundFocus(engine_,on);
     if (!on) {
         input_.release(now);
         input_.mouse(MouseEvent::Type::Up,-1,-1,now);
@@ -48,8 +48,8 @@ void MobilePlayer::focus(bool on,double now) {
 void MobilePlayer::gamepad(int mask,double now) {
     // Bits follow GamepadState::pressed. Physical and touch controllers are
     // ORed on the UI thread so lifting a thumb cannot release a held button.
-    constexpr int codes[]={123,124,125,126,6,7,35,53,PlayerUi::MenuKey};
-    for (int i=0;i<9;++i) input_.controller(codes[i],(mask & (1<<i))!=0,now);
+    for (int seat=0;seat<2;++seat) for (int i=0;i<10;++i)
+        input_.controller(GamepadState::code(i,seat),(mask & (1<<(i+10*seat)))!=0,now);
 }
 
 void MobilePlayer::mouse(int type,int x,int y,double now) {
@@ -72,14 +72,26 @@ int MobilePlayer::advance(double now) {
         else if (a==A::Update) flags|=Check;
         else ui_.apply(engine_,a);
     }
-    if (ui_.open()) schedule_.hold(tick,now);
+    if (ui_.open()) schedule_.hold(tick,due);
     else if (!quit_) engine_.runTick(DirectorEngine::frameTimeMs(tick+1),keys);
     if (ui_.hd) flags|=HD;
     if (ui_.prefs.panels) flags|=Panels;
     if (!ui_.prefs.sharp) flags|=Smooth;
     if (ui_.touch) flags|=Touch;
-    if (PlayerUi::inFight(engine_)) flags|=Fighting;
-    if (ui_.open()) flags|=Menu;
+    if (ui_.versus()) {
+        flags|=Versus;
+        if (ui_.versus()->localPair()) flags|=Pair;
+        const auto& room=ui_.versus()->room();
+        if (room.phase()==versus::Phase::Select) flags|=Picking;
+        if (ui_.versusPlaying()) {
+            flags|=Fighting;
+            if (room.fight()->state().phase==2) flags|=LiveRound;
+        }
+        else flags|=Menu;
+    } else {
+        if (PlayerUi::inFight(engine_)) flags|=Fighting;
+        if (ui_.open()) flags|=Menu;
+    }
     if (ui_.prefs.automatic) flags|=Automatic;
     if (quit_) flags|=Quit;
     return flags;

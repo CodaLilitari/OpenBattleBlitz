@@ -15,9 +15,11 @@ FLAGS = -Isrc -std=c++20 -O2 -ffp-contract=off -fPIC -fvisibility=hidden -fdata-
 LDFLAGS = -Wl,-z,max-page-size=16384 -Wl,-z,common-page-size=16384 -Wl,--gc-sections -Wl,--build-id=sha1
 SOURCES = $(CORE_SRCS) src/third_party/codecs.cpp src/setup/setup.cpp \
 	src/setup/sound_recipe.cpp src/setup/picture_recipe.cpp \
-	src/platform/player_ui.cpp src/platform/mobile_player.cpp
+	src/platform/player_ui.cpp src/platform/mobile_player.cpp \
+	src/platform/versus_fight.cpp src/platform/versus_art.cpp src/platform/versus_net.cpp \
+	src/platform/versus_room.cpp src/platform/versus_hub.cpp src/platform/versus_screen.cpp
 OBJS = $(addprefix $(NATIVE)/,$(SOURCES:.cpp=.o))
-.PHONY: native checks headless
+.PHONY: native checks headless versus-checks
 native: $(OUT)/lib/$(ABI)/libblitz.so
 
 $(NATIVE)/%.o: %.cpp
@@ -39,6 +41,12 @@ $(NATIVE)/setup: $(OBJS) $(NATIVE)/src/setup/main.o
 	$(CHECK_CXX) -static $(LDFLAGS) $^ -o "$@"
 $(NATIVE)/mobile: $(OBJS) $(NATIVE)/tests/test_mobile.o
 	$(CHECK_CXX) -static $(LDFLAGS) $^ -o "$@"
+versus-checks: $(NATIVE)/versus $(NATIVE)/room
+$(NATIVE)/versus: $(OBJS) $(NATIVE)/tests/test_versus.o
+	$(CHECK_CXX) -static $(LDFLAGS) $^ -o "$@"
+$(NATIVE)/room: $(OBJS) $(NATIVE)/tests/test_room.o
+	$(CHECK_CXX) -static $(LDFLAGS) $^ -o "$@"
+-include $(NATIVE)/tests/test_versus.d $(NATIVE)/tests/test_room.d
 TRACE = $(addprefix $(NATIVE)/src/platform/,headless_main.o replay_trace.o scenario.o)
 headless: $(NATIVE)/bb_headless
 $(NATIVE)/bb_headless: $(OBJS) $(TRACE)

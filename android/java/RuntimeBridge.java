@@ -5,7 +5,7 @@ import android.graphics.Bitmap;
 final class RuntimeBridge {
     static { System.loadLibrary("blitz"); }
     static final int HD=1, PANELS=2, SMOOTH=4, TOUCH=8, FIGHT=16, MENU=32, QUIT=64,
-                     AUTOMATIC=128, CHECK=256, READY=512;
+                     AUTOMATIC=128, CHECK=256, READY=512, VERSUS=1024, PAIR=2048, PICKING=4096, LIVE_ROUND=8192;
     interface Progress { void report(int percent); }
 
     static native int installed(String dir);

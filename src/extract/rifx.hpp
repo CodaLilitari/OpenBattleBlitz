@@ -50,6 +50,12 @@ public:
 
     bool open(const std::vector<uint8_t>& fileBytes, std::string& error);
 
+    std::vector<int> chunkIds() const {
+        std::vector<int> ids;
+        ids.reserve(resources_.size());
+        for (const auto& entry : resources_) ids.push_back(entry.first);
+        return ids;
+    }
     std::string chunkTag(int id) const;
     const std::vector<uint8_t>* chunk(int id);
     std::vector<int> idsWithTag(const std::string& tag) const;

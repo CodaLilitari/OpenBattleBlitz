@@ -25,15 +25,18 @@ inline uint32_t rdU32LE(const uint8_t* p) {
     return uint32_t(p[0]) | (uint32_t(p[1]) << 8) | (uint32_t(p[2]) << 16) | (uint32_t(p[3]) << 24);
 }
 
-std::string toLowerAscii(std::string s) {
+// The archived English web movie and the repackaged game.dcr have the
+// same bytes. Canonicalize before duplicate checks and content identity.
+std::string packageName(std::string s) {
     for (char& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    if (s == "battleblitz.dcr") return "game.dcr";
     return s;
 }
 
 std::string baseNameLower(const std::string& name) {
     size_t pos = name.find_last_of("/\\");
     std::string base = (pos == std::string::npos) ? name : name.substr(pos + 1);
-    return toLowerAscii(base);
+    return packageName(base);
 }
 
 bool wantFile(const std::string& lowerBase) {
@@ -260,7 +263,7 @@ bool loadGameZipMemory(const uint8_t* data, size_t size, ZipArchive& out, std::s
     }
 
     if (out.files.find("game.dcr") == out.files.end()) {
-        error = "ZIP does not contain game.dcr";
+        error = "ZIP does not contain game.dcr or battleblitz.dcr";
         return false;
     }
     return true;
@@ -288,7 +291,7 @@ bool loadGamePackage(const std::string& path, ZipArchive& out, std::string& erro
         fs::recursive_directory_iterator it(source, ec), end;
         for (; !ec && it != end; it.increment(ec)) {
             const auto& entry = *it;
-            std::string base = toLowerAscii(utf8Path(entry.path().filename()));
+            std::string base = packageName(utf8Path(entry.path().filename()));
             if (!wantFile(base)) continue;
             if (!entry.is_regular_file(ec)) {
                 if (ec) break;
@@ -323,7 +326,7 @@ bool loadGamePackage(const std::string& path, ZipArchive& out, std::string& erro
             return false;
         }
         if (out.files.find("game.dcr") == out.files.end()) {
-            error = "Directory does not contain game.dcr: " + path;
+            error = "Directory does not contain game.dcr or battleblitz.dcr: " + path;
             return false;
         }
         return true;
@@ -340,7 +343,7 @@ bool loadGamePackage(const std::string& path, ZipArchive& out, std::string& erro
         return false;
     }
     if (uint64_t(sz) > maxArchive) {
-        error = "Select a Battle Blitz ZIP or game.dcr under 512 MiB.";
+        error = "Select a Battle Blitz ZIP or DCR movie under 512 MiB.";
         return false;
     }
     f.seekg(0, std::ios::beg);
@@ -350,7 +353,7 @@ bool loadGamePackage(const std::string& path, ZipArchive& out, std::string& erro
         return false;
     }
 
-    // If user pointed directly at game.dcr, load its sibling directory!
+    // A selected Director movie needs its sibling casts and palette data.
     if (bytes.size() >= 4 &&
         ((bytes[0] == 'X' && bytes[1] == 'F' && bytes[2] == 'I' && bytes[3] == 'R') ||
          (bytes[0] == 'R' && bytes[1] == 'I' && bytes[2] == 'F' && bytes[3] == 'X'))) {

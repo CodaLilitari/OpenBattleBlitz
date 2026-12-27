@@ -12,7 +12,7 @@ void Launcher::start(std::string path) {
     if (begin != std::string::npos) path = path.substr(begin, path.find_last_not_of(" \n\r\t")-begin+1);
     if (path.size() >= 2 && path.front() == '"' && path.back() == '"') path = path.substr(1, path.size()-2);
     if (path.empty() || begin == std::string::npos) {
-        error = "Choose a ZIP, game.dcr or a folder with your original game files.";
+        error = "Choose a ZIP, DCR movie or a folder with your original game files.";
         return;
     }
     progress = 1;

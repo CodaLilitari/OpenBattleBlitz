@@ -7,7 +7,7 @@ The Windows, Linux and [Android](android.md) players can install the original ga
 ## Install and play on desktop
 
 1. Open `OpenBattleBlitz.exe` or `./OpenBattleBlitz` with no arguments. A fresh installation starts with both enhancements on.
-2. Browse to the ZIP or `game.dcr`. You can also drop one file or a game folder into the window, or paste its path. A nearby `ttbattleblitz.zip` or `game.dcr` can fill in the path automatically.
+2. Browse to the ZIP or the main movie (`game.dcr` or `battleblitz.dcr`). You can also drop one file or a game folder into the window, or paste its path. Setup can fill in the path automatically if it finds `ttbattleblitz.zip`, `game.dcr` or `battleblitz.dcr` nearby.
 3. Select **HD picture** for Ink 2× and the new scoreboard. Select **HD sound** for all 135 sounds at 44.1 kHz. Choose either, both or neither.
 4. Choose **Set up and play**. The player verifies the files before opening the game. On subsequent launches it goes straight to play.
 
@@ -31,10 +31,10 @@ Install the [APK](android.md), then choose the original ZIP with the system docu
 
 The reference `ttbattleblitz.zip` has SHA-1 `b41c01eeedcef3c707decef5a52ffeff7de93dd5`. Repacked ZIPs and extracted directories work too. Setup compares **each required file** against the reference list in `src/extract/director_loader.cpp`. Folder layout and filename case can differ. Each required name must occur once.
 
-- `game.dcr` and `Dirapi.dll`. The DLL supplies palette data and is never launched by setup.
+- `game.dcr` and `Dirapi.dll`. The archived English name `battleblitz.dcr` is also accepted. Include only one of the two names. The DLL supplies palette data and is never launched by setup.
 - Eleven `char_*.cct` casts for Beast Boy, Cinderblock, Cyborg, Gizmo, Jinx, Mammoth, Plasmus, Raven, Robin, Starfire and shared resources.
 
-Setup writes only those 13 fixed names. Other archive entries, including the original executable, stay out of the installation. The desktop loader accepts ZIP entries stored verbatim or deflated. It limits the container to 512 MiB and the recognized game data to 128 MiB.
+Setup writes only those 13 fixed names, storing the movie as `game.dcr`. The movie alone cannot replace the eleven casts and palette data. [Identify your edition offline](editions.md#identify-a-local-copy-offline) if you have a different package. Other archive entries, including the original executable, stay out of the installation. The desktop loader accepts ZIP entries stored verbatim or deflated. It limits the container to 512 MiB and the recognized game data to 128 MiB.
 
 For mods, launch the player with an explicit game path. Direct launches bypass setup and saved pack choices. See [custom graphics and sounds](enhancements.md). To inspect the original file set, use `bb_headless GAME --check-data --require-reference`.
 

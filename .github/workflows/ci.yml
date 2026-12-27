@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, "codex/obb-players-*"]
+    branches: [main, "codex/obb-players-*", "codex/obb-versus-*"]
   pull_request:
   workflow_dispatch:
 
@@ -23,6 +23,7 @@ jobs:
       - name: Build players and run data-free tests
         run: |
           make -j2 all linux test sdl-tests gtk-tests win64-tests win64-setup-tests win64-update-tests update-tests
+          make -j2 net-tests win64-net-tests win64-hub-tests edition-probe
           python3 -B tests/test_updates.py --fixture "$RUNNER_TEMP/update-test"
           javac --release 8 -d "$RUNNER_TEMP/controls" android/java/{Feed,InputMap}.java android/test/{FeedTest,Controls}.java
           java -cp "$RUNNER_TEMP/controls" io.github.codalilitari.openbattleblitz.Controls
@@ -64,6 +65,8 @@ jobs:
             build/bb_update_tests.exe
             build/bb_win32_tests.exe
             build/bb_setup_tests.exe
+            build/bb_hub_tests.exe
+            build/bb_net_tests.exe
           if-no-files-found: error
 
   windows-checks:
@@ -91,6 +94,12 @@ jobs:
           & .\tools-win\bb_update_tests.exe fixtures
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           & .\tools-win\bb_win32_tests.exe
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & .\tools-win\bb_hub_tests.exe
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & .\tools-win\bb_net_tests.exe
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python -B tests/test_relay.py player/bb_relay.exe tools-win/bb_net_tests.exe
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           & .\tools-win\bb_setup_tests.exe "$env:RUNNER_TEMP\new-install"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }

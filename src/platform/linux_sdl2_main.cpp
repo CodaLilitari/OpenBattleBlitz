@@ -23,6 +23,9 @@ namespace {
 
 int sdlScancodeToMac(SDL_Scancode sc) {
     switch (sc) {
+        case SDL_SCANCODE_F8: return bb::PlayerUi::VersusKey;
+        case SDL_SCANCODE_PERIOD: return 47;
+        case SDL_SCANCODE_MINUS: return 27;
         case SDL_SCANCODE_F10: return bb::PlayerUi::MenuKey;
         case SDL_SCANCODE_LEFT: return 123;
         case SDL_SCANCODE_RIGHT: return 124;
@@ -56,7 +59,7 @@ int sdlScancodeToMac(SDL_Scancode sc) {
 }
 
 void sdlAudioCallback(void* userdata, Uint8* stream, int len) {
-    auto* mixer = static_cast<bb::AudioMixer*>(userdata);
+    auto* mixer = static_cast<bb::PlayerAudio*>(userdata);
     mixer->mixStereoS16(reinterpret_cast<int16_t*>(stream), len / 4);
 }
 
@@ -151,7 +154,7 @@ int main(int argc, char** argv) {
     want.channels = 2;
     want.samples = 1024;
     want.callback = sdlAudioCallback;
-    want.userdata = &engine.audio();
+    want.userdata = &ui.audio;
     SDL_AudioDeviceID adev = SDL_InitSubSystem(SDL_INIT_AUDIO) == 0
                              ? SDL_OpenAudioDevice(nullptr, 0, &want, &have, 0) : 0;
     auto updateTitle = [&]() {
@@ -161,7 +164,7 @@ int main(int argc, char** argv) {
         if (game.soundCount) text += engine.audio().isEnhanced() ? " | F4: HD audio" : " | F4: Original audio";
         text += !adev ? " | No audio device" : engine.audio().isMuted() ? " | F5: Muted" : " | F5: Audio On";
         text += ui.prefs.panels ? " | F6: Panels" : " | F6: Classic";
-        text += ui.open() ? " | Quick settings" : " | F10: Settings";
+        text += ui.versus() ? " | Versus" : ui.open() ? " | Quick settings" : " | F8: Versus | F10: Settings";
         SDL_SetWindowTitle(win, (text+" | F11: Fullscreen").c_str());
     };
     auto silentTiming = [&]() {
@@ -244,11 +247,12 @@ int main(int argc, char** argv) {
         if (now >= nextTick) {
             const double gameClock = bb::DirectorEngine::frameTimeMs(tick + 1);
             updates.poll(ui);
-            const bool wasOpen=ui.open();
+            const bool wasOpen=ui.open(), wasVersus=ui.versus()!=nullptr;
             auto kts = ui.take(input,engine,nextTick);
             for (auto opt=ui.pop();opt!=Action::None;opt=ui.pop()) apply(opt);
-            if (wasOpen!=ui.open()) updateTitle();
-            if (ui.open()) schedule.hold(tick,now);
+            controller.paired(ui.versus() && ui.versus()->localPair(),input,now);
+            if (wasOpen!=ui.open() || wasVersus!=(ui.versus()!=nullptr)) updateTitle();
+            if (ui.open()) schedule.hold(tick,nextTick);
             else engine.runTick(gameClock,kts);
             SDL_UpdateTexture(tex,nullptr,ui.pixels(engine,options.hd).data(),sw*engine.stage().displayScale(options.hd)*4);
             SDL_RenderClear(ren);

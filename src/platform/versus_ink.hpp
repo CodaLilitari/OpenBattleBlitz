@@ -1,0 +1,129 @@
+#pragma once
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstdint>
+#include <initializer_list>
+#include <vector>
+
+namespace bb::versus {
+using Color = uint32_t;
+constexpr Color Outline = 0x060814;
+struct Point {
+    double x = 0, y = 0;
+    Point operator+(Point b) const { return {x+b.x,y+b.y}; }
+    Point operator-(Point b) const { return {x-b.x,y-b.y}; }
+    Point operator*(double k) const { return {x*k,y*k}; }
+    double length() const { return std::sqrt(x*x+y*y); }
+    Point unit() const { double n=length(); return n<1.e-6?Point{0,1}:*this*(1/n); }
+    Point side() const { return {y,-x}; }
+};
+inline Point mix(Point a,Point b,double f) { return a+(b-a)*f; }
+inline Color tint(Color a,Color b,int w) {
+    Color q=0;
+    for (int shift : {16,8,0}) {
+        int d=(a>>shift)&255, s=(b>>shift)&255;
+        q|=Color((d*(256-w)+s*w)>>8)<<shift;
+    }
+    return q;
+}
+
+// Small, allocation-free vector brush for joint-local costume details and
+// HUD art. Fight sprites are drawn once at 4x, then sampled at both sizes.
+class Ink {
+    Color* to_;
+    int width_,height_;
+    Point origin_,x_,y_;
+    Point map(Point p) const { return origin_+x_*p.x+y_*p.y; }
+
+    void fill(Point* p,int n, Color col) const {
+        double top=height_,bottom=0;
+        for (int i=0;i<n;++i) {
+            p[i]=map(p[i]);
+            top=std::min(top,p[i].y);
+            bottom=std::max(bottom,p[i].y);
+        }
+        const int last=std::min(height_,int(std::ceil(bottom-.5)));
+        for(int y=std::max(0,int(std::ceil(top-.5))); y<last; ++y) {
+            double cuts[96], row=y+.5;
+            int count=0;
+            for(int i=0,j=n-1;i<n;j=i++) {
+                auto a=p[j], b=p[i];
+                if ((a.y>row)==(b.y>row)) continue;
+                cuts[count++]=a.x+(row-a.y)*(b.x-a.x)/(b.y-a.y);
+            }
+            for (int i=1;i<count;++i)
+                for (int j=i; j>0 && cuts[j]<cuts[j-1]; --j) std::swap(cuts[j],cuts[j-1]);
+            Color* line=to_+size_t(y)*width_;
+            for (int k=1;k<count;k+=2) {
+                int a=std::max(0,int(std::ceil(cuts[k-1]-.5)));
+                int b=std::min(width_,int(std::ceil(cuts[k]-.5)));
+                if (b>a) std::fill(line+a,line+b,col|0xff000000u);
+            }
+        }
+    }
+
+public:
+    Ink(Color* out,int w,int h,double zoom=1,Point origin={})
+        : to_(out),width_(w),height_(h),origin_(origin),x_{zoom,0},y_{0,zoom} {}
+    Ink local(Point origin,Point down={0,1},double scale=1,double skew=1) const {
+        Ink result=*this;
+        Point d=down.unit()*scale, r=d.side()*skew;
+        result.origin_=map(origin);
+        result.x_=x_*r.x+y_*r.y;
+        result.y_=x_*d.x+y_*d.y;
+        return result;
+    }
+    Ink italic(Point origin,double slant) const {
+        Ink result=local(origin);
+        result.y_=result.y_-result.x_*slant;
+        return result;
+    }
+    Ink tilt(Point origin,double angle,double scale=1) const {
+        double a=angle*.017453292519943295;
+        return local(origin,{-std::sin(a),std::cos(a)},scale);
+    }
+    void poly(Color col,std::initializer_list<Point> pts) const {
+        if (pts.size()<3 || pts.size()>96) return;
+        Point p[96];
+        std::copy(pts.begin(),pts.end(),p);
+        fill(p,int(pts.size()),col);
+    }
+    void box(Color col,double x,double y,double w,double h) const {
+        poly(col,{{x,y},{x+w,y},{x+w,y+h},{x,y+h}});
+    }
+    void oval(Color col,Point a,double rx,double ry) const {
+        static const auto circle=[]{
+            std::array<Point,28> result{};
+            for (size_t i=0;i<result.size();++i) {
+                double angle=i*6.283185307179586/result.size();
+                result[i]={std::cos(angle),std::sin(angle)};
+            }
+            return result;
+        }();
+        Point p[28];
+        for (size_t i=0;i<circle.size();++i)
+            p[i]={a.x+circle[i].x*rx,a.y+circle[i].y*ry};
+        fill(p,28,col);
+    }
+    void dot(Color c,Point a,double r) const { oval(c,a,r,r); }
+    void taper(Color c,Point a,Point b,double start,double end) const {
+        Point n=(b-a).unit().side();
+        poly(c,{a-n*start,a+n*start,b+n*end,b-n*end});
+    }
+    void stroke(Color c,double width,std::initializer_list<Point> pts,bool closed=false) const {
+        if (pts.size()<2 || width<=0) return;
+        Point prev=closed?*(pts.end()-1):*pts.begin();
+        for (Point p:pts) {
+            if ((p-prev).length()>.01) taper(c,prev,p,width*.5,width*.5);
+            dot(c,p,width*.5);
+            prev=p;
+        }
+    }
+    void shape(Color col,std::initializer_list<Point> pts,double weight=1.05,Color line=Outline) const {
+        poly(col,pts);
+        stroke(line,weight,pts,true);
+    }
+};
+
+} // namespace bb::versus

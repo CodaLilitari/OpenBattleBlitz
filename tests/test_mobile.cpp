@@ -51,6 +51,18 @@ int main(int argc,char** argv) {
         player.advance(150001);
         player.advance(150003);
         check(player.ticks()==tick+2);
+        // A 16 ms display callback never lands exactly on most 30 Hz
+        // deadlines. Late presentation must not slow the Versus clock.
+        M pacing(GameData{});
+        pacing.focus(true,0);
+        pacing.key(PlayerUi::VersusKey,true,0);
+        pacing.key(PlayerUi::VersusKey,false,1);
+        int samplesDue=0;
+        for (int wall=0;wall<=10000;wall+=16)
+            if (pacing.advance(wall)&M::Versus) ++samplesDue;
+        if (samplesDue!=301)
+            throw std::runtime_error("Versus callbacks in 10 s: "+std::to_string(samplesDue));
+        check(!pacing.ticks());
         if (argc==2) {
             M real(argv[1]);
             real.focus(true,0);
@@ -76,6 +88,22 @@ int main(int argc,char** argv) {
             check(state&M::Fighting);
             press(256);
             check(state&M::Menu);
+            press(8); press(8); press(16); // Versus in quick settings
+            check((state&M::Versus) && (state&M::Menu) && !(state&M::Fighting));
+            const int frozen=real.ticks();
+            press(16); // Local 2P
+            check(state&M::Pair);
+            press(16); press(16<<10);
+            check((state&M::Fighting) && !(state&M::Menu) && (state&M::Pair));
+            until(step+120);
+            press(512 | (512<<10)); // simultaneous touch powers
+            check(real.ticks()==frozen && real.pixels().size()==1200*800);
+            press(64);
+            check((state&M::Menu) && !(state&M::Fighting));
+            press(4); press(16);
+            check((state&M::Versus) && !(state&M::Pair));
+            press(128);
+            check(!(state&M::Versus) && (state&M::Fighting) && real.ticks()>frozen);
         }
         std::cout<<"Mobile controls and lifecycle: "<<checks<<" passed\n";
         return 0;

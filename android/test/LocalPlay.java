@@ -66,11 +66,35 @@ final class LocalPlay {
             }
         });
     }
+    private void power(GameSurface view,boolean pair,int seat) {
+        test.runOnMainSync(() -> {
+            InputMap m=new InputMap(view.getWidth(),view.getHeight());
+            float x=pair?m.halves[seat].c:m.powerX;
+            float y=pair?m.halves[seat].cy:m.powerY;
+            long now=SystemClock.uptimeMillis();
+            for (int a:new int[]{MotionEvent.ACTION_DOWN,MotionEvent.ACTION_UP}) {
+                MotionEvent e=MotionEvent.obtain(now,now+a,a,x,y,0);
+                try { view.dispatchTouchEvent(e); } finally { e.recycle(); }
+            }
+        });
+    }
     private int at(Bitmap image,InputMap m,int x,int y) {
         return image.getPixel(m.left+m.width*x/600,m.top+m.height*y/400);
     }
-    private boolean rendered(Bitmap frame,boolean settings) {
+    private boolean rendered(Bitmap frame,boolean settings,String name) {
         InputMap m=new InputMap(frame.getWidth(),frame.getHeight());
+        if (name.equals("local-roster") && (at(frame,m,352,339)!=0xffff5369 ||
+                at(frame,m,164,339)==0xff4ce8dc)) return false;
+        if ((name.equals("local-versus") || name.equals("local-online")) &&
+                (at(frame,m,119,31)!=0xff4ce8dc || at(frame,m,480,31)!=0xffff5369)) return false;
+        // The movie fires a white burst on the first live tick. Ignore
+        // that frame even if the HUD and virtual controls have full color.
+        if (name.equals("local-versus") || name.equals("local-online")) {
+            int drawn=0;
+            for (int y=110;y<250;y+=10) for (int x=90;x<510;x+=12)
+                if ((at(frame,m,x,y)&0xffffff)!=0xffffff) ++drawn;
+            if (drawn<300) return false;
+        }
         boolean panel=at(frame,m,345,51)==0xff4ce8dc && at(frame,m,100,24)==0xff4ce8dc &&
                 at(frame,m,300,78)==0xffffce45;
         if (settings || panel) return settings && panel;
@@ -100,7 +124,7 @@ final class LocalPlay {
                 latch.countDown();
             },new Handler(Looper.getMainLooper())));
             require(latch.await(30,TimeUnit.SECONDS),"stage copy timeout");
-            if (status[0]==PixelCopy.SUCCESS && rendered(frame,settings)) break;
+            if (status[0]==PixelCopy.SUCCESS && rendered(frame,settings,name)) break;
             require(SystemClock.uptimeMillis()<until,"missing full-color "+name+" status "+status[0]);
             SystemClock.sleep(440);
         }
@@ -109,7 +133,48 @@ final class LocalPlay {
         }
         frame.recycle();
     }
-    void run() throws Exception {
+    private void digits(String text) {
+        for (char c:text.toCharArray()) key(c=='.'?KeyEvent.KEYCODE_PERIOD:KeyEvent.KEYCODE_0+c-'0');
+    }
+    private void versus(GameSurface view,String peerPort) throws Exception {
+        key(KeyEvent.KEYCODE_F8);
+        waitFor("versus modes",() -> (view.presentedState()&RuntimeBridge.VERSUS)!=0);
+        tap(view,110,126);
+        waitFor("two seats",() -> (view.presentedState()&RuntimeBridge.PAIR)!=0);
+        tap(view,379,214); tap(view,160,345); tap(view,455,210);
+        capture(view,"local-roster",false);
+        tap(view,497,350);
+        waitFor("two touch controllers",() -> (view.presentedState()&RuntimeBridge.LIVE_ROUND)!=0);
+        capture(view,"local-versus",false);
+        power(view,true,0);
+        power(view,true,1);
+        key(KeyEvent.KEYCODE_P);
+        waitFor("pause local match",() -> (view.presentedState()&RuntimeBridge.MENU)!=0);
+        tap(view,290,266);
+        waitFor("leave local match",() -> (view.presentedState()&RuntimeBridge.PAIR)==0);
+        if (peerPort!=null) {
+            require(peerPort.matches("[0-9]{1,5}"),"local port");
+            // Optional loopback peer from bb_room_tests --mobile-host.
+            // Only for a disposable emulator with a matching adb reverse.
+            tap(view,480,190);
+            digits("127.0.0.1");
+            tap(view,417,101); digits("424256");
+            tap(view,444,138); digits(peerPort);
+            tap(view,288,357);
+            waitFor("loopback guest selection",() -> (view.presentedState()&RuntimeBridge.PICKING)!=0);
+            tap(view,379,212); tap(view,490,345);
+            waitFor("online live",() -> (view.presentedState()&RuntimeBridge.LIVE_ROUND)!=0);
+            power(view,false,0);
+            capture(view,"local-online",false);
+            SystemClock.sleep(5000);
+            key(KeyEvent.KEYCODE_ESCAPE);
+            waitFor("online leave prompt",() -> (view.presentedState()&RuntimeBridge.MENU)!=0);
+            tap(view,285,265);
+        }
+        key(KeyEvent.KEYCODE_ESCAPE);
+        waitFor("solo resumed",() -> (view.presentedState()&RuntimeBridge.VERSUS)==0);
+    }
+    void run(String peerPort) throws Exception {
         File archive=new File(external,"local-test.zip");
         require(archive.isFile(),"supply local-test.zip in the disposable test device");
         Intent result=new Intent().setData(Uri.fromFile(archive));
@@ -122,6 +187,7 @@ final class LocalPlay {
         BooleanSupplier menu=() -> (view[0].presentedState()&RuntimeBridge.MENU)!=0;
         waitFor("first frame",() -> (view[0].presentedState()&RuntimeBridge.HD)!=0);
         capture(view[0],"local-stage",false);
+        versus(view[0],peerPort);
         key(KeyEvent.KEYCODE_BUTTON_THUMBR);
         waitFor("controller menu",menu);
         capture(view[0],"local-settings",true);

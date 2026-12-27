@@ -84,6 +84,17 @@ def test(binary, tmp, original):
     with ZipFile(invalid, "a") as z:
         z.writestr("duplicate/GAME.DCR", b"ambiguous")
     install(invalid, "--hd", fail=True, contains="duplicate")
+    # The archived English movie also shipped as battleblitz.dcr. Never
+    # silently choose one of two movies, including across folder boundaries.
+    with ZipFile(invalid, "w") as z:
+        z.writestr("web/BattleBlitz.DCR", b"one")
+        z.writestr("desktop/game.dcr", b"another")
+    install(invalid, "--original", fail=True, contains="duplicate game file game.dcr")
+    ambiguous = tmp / "mixed"
+    ambiguous.mkdir()
+    (ambiguous / "battleblitz.dcr").write_bytes(b"one")
+    (ambiguous / "GAME.DCR").write_bytes(b"another")
+    install(ambiguous, "--original", fail=True, contains="duplicate game file game.dcr")
     check(not root.exists(), "invalid source created output")
     root.mkdir()
     marker.write_bytes(b"OBB-INSTALL-1 ../outside - - 0 0\n")
@@ -127,13 +138,14 @@ def test(binary, tmp, original):
     # A repack with a different layout must still work. Ignore all unrelated
     # files and flatten only the thirteen known names in the reference list.
     source = tmp / "nested data \u00e5.zip"
-    def repack(alter):
+    def repack(alter, web=False):
         with ZipFile(source, "w", compression=ZIP_DEFLATED) as z:
             for path in game.iterdir():
                 data = path.read_bytes()
                 if alter and path.name == "char_shared.cct":
                     data = data[:-1]+bytes([data[-1]^1])
-                z.writestr("data/"+path.name.upper(), data)
+                name = "BattleBlitz.DCR" if web and path.name == "game.dcr" else path.name.upper()
+                z.writestr("data/"+name, data)
             z.writestr("ignored/other.exe", b"not part of the game")
             z.writestr("extra/char_unknown.cct", b"unrelated cast")
     repack(True)
@@ -146,6 +158,18 @@ def test(binary, tmp, original):
     check(same == game and toggles == "11" and len(list(game.iterdir())) == 13, "wrong game path")
     check(pack_identity(textures, "textures") == {"count": 20, "sha256": PICTURE}, "picture mismatch")
     check(pack_identity(sounds, "sounds") == {"count": 135, "sha256": SOUND}, "sound mismatch")
+    repack(False, web=True)
+    install(source, "--hd", contains="20 textures and 135 sounds")
+    web = tmp / "web"
+    shutil.copytree(game, web)
+    movie = web / "BattleBlitz.DCR"
+    (web / "game.dcr").rename(movie)
+    install(movie, "--hd", contains="20 textures and 135 sounds")
+    check(current() == (game, textures, sounds, "11"), "web alias duplicated installation")
+    check(movie.read_bytes() == (game / "game.dcr").read_bytes(), "source changed")
+    movie.write_bytes(movie.read_bytes()[:-1])
+    install(web, "--hd", fail=True, contains="Different original: game.dcr")
+    check(current() == (game, textures, sounds, "11"), "changed web movie selected")
     source.unlink()
     call("check", root, contains="20 textures and 135 sounds")
     sidecar.unlink()

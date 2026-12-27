@@ -10,5 +10,5 @@
   "toolchain": "bb_recomp",
   "approach": "Static recompilation of Director Lingo bytecode to C++20, with a native runtime that also runs the original bytecode.",
   "maintainers": [{ "name": "Andrei Kiralv", "link": "https://github.com/CodaLilitari" }],
-  "notes": "Bring your own game files. All three distributed players run the bytecode directly. Local desktop builds can use the recompiled scripts. Replay checks compare game state and rendered frames with recordings from the original Windows Projector."
+  "notes": "Bring your own game files. All three distributed players run the bytecode directly. Local desktop builds can use the recompiled scripts. Replay checks compare game state and rendered frames with recordings from the original Windows Projector. Local and online Versus are additions to the port."
 }
