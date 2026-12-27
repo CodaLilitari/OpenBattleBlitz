@@ -2,13 +2,92 @@
 #include "platform/versus_fight.hpp"
 #include "platform/pixel_font.hpp"
 #include "extract/zip_reader.hpp"
+#include <algorithm>
 #include <array>
+#include <charconv>
+#include <string_view>
 #include <cassert>
 #include <cmath>
 #include <iostream>
 #include <set>
 using namespace bb;
 using namespace bb::versus;
+
+// Both seats repeat the same opening as --matrix, then use different cadences.
+// Two deterministic input streams exercise the human controls.
+static uint8_t matchButtons(const FightState& s, int seat) {
+    if (s.tick < 139) return s.tick == 125 ? Power : 0;
+    if (s.phase != 2) return 0;
+    const double distance = s.side[1-seat].x - s.side[seat].x;
+    const int t = s.tick + (seat ? 23 : 0);
+    const int period = seat ? 17 : 13;
+    const uint8_t forward = std::abs(distance) < 1 ? (seat ? Left : Right)
+                                                  : (distance > 0 ? Right : Left);
+    if (t % (seat ? 143 : 127) == 0) return Power;
+    if (t % 221 == 54) return Up | forward;
+    if (t % (seat ? 121 : 151) < 7) return Down;
+    uint8_t buttons = std::abs(distance) > 43 ? forward : 0;
+    if (t % period < 4) buttons |= (t / period + seat) % 3 == 0 ? Kick : Punch;
+    return buttons;
+}
+
+static bool wholeMatch(const GameData& game, int i, int j, bool trace) {
+    const int arena = 6 + (i + 2*j) % 5;
+    Fight f(game, {i,j,arena});
+    const auto& s = f.state();
+    auto fail = [&](const char* problem) {
+        std::cerr << "P1 " << i << " P2 " << j << " arena " << arena << " tick " << s.tick
+                  << " | " << problem << "\n";
+        return false;
+    };
+    if (!f.ready()) return fail(f.error().c_str());
+    uint32_t opening = 0, chain = 2166136261u;
+    int left = 600, right = 0, rounds = 0, active = 0, contact = 0;
+    const auto& a = s.side[0];
+    const auto& b = s.side[1];
+    for (int n = 0; n < 12500 && !f.finished(); ++n) {
+        const auto first = matchButtons(s,0), second = matchButtons(s,1);
+        f.advance(first,second);
+        if (s.tick != n+1 || a.id != i || b.id != j) return fail("Lost tick or wrong fighter");
+        const auto hash = f.checksum();
+        if (s.tick == 139) opening = hash;
+        chain = (chain ^ hash) * 16777619u;
+        if (trace)
+            std::cout << "tick " << s.tick << ' ' << int(first) << ' ' << int(second)
+                      << ' ' << s.round << ' ' << s.phase << ' ' << a.hp << ' ' << b.hp
+                      << ' ' << hash << '\n';
+        if (s.phase != 2) continue;
+        if (a.channel == b.channel) return fail("Shared sprite channel");
+        ++active;
+        rounds = std::max(rounds,s.round);
+        if (!contact && (a.hp < 1000 || b.hp < 1000)) contact = s.tick;
+        for (const auto& body : s.side) {
+            const auto& sp = f.stage().sprite(body.channel);
+            if (!sp.member) return fail("No visible member");
+            if (sp.locH < 0 || sp.locH >= 600) return fail("Sprite anchor out of view");
+            if (!std::isfinite(body.x) || !std::isfinite(body.y) || body.y > 400)
+                return fail("Invalid position");
+            left = std::min(left,int(sp.locH));
+            right = std::max(right,int(sp.locH));
+        }
+    }
+    if (!f.finished()) return fail("Match timed out");
+    if (rounds < 2 || !contact || std::max(a.wins,b.wins) != 2 ||
+        s.winner != (a.wins == b.wins ? 3 : a.wins > b.wins ? 1 : 2))
+        return fail("Incomplete fight or wrong winner");
+    std::cout << i << ' ' << j << ' ' << arena << ' ' << opening << ' ' << s.tick
+              << ' ' << rounds << ' ' << active << ' ' << contact << ' ' << s.winner
+              << ' ' << a.wins << ' ' << b.wins << ' ' << f.checksum() << ' ' << chain
+              << ' ' << left << ' ' << right << std::endl;
+    return true;
+}
+
+static int fighterNumber(std::string_view value) {
+    int n = 0;
+    auto end = value.data()+value.size();
+    auto result = std::from_chars(value.data(),end,n);
+    return result.ec == std::errc{} && result.ptr == end && n >= 1 && n <= FighterCount ? n : 0;
+}
 
 int main(int argc, char** argv) {
     if (argc < 2) return 2;
@@ -27,6 +106,21 @@ int main(int argc, char** argv) {
             return 7;
         }
         --argc;
+    }
+    if (argc >= 3 && std::string_view(argv[2])=="--matches") {
+        if (argc > 4) return 2;
+        int first = argc == 4 ? fighterNumber(argv[3]) : 1;
+        if (!first) return 2;
+        int last = argc == 4 ? first : FighterCount;
+        for (int i = first; i <= last; ++i)
+            for (int j = 1; j <= FighterCount; ++j)
+                if (!wholeMatch(game,i,j,false)) return 9;
+        return 0;
+    }
+    if (argc == 5 && std::string_view(argv[2])=="--trace-pair") {
+        int i = fighterNumber(argv[3]), j = fighterNumber(argv[4]);
+        if (!i || !j) return 2;
+        return wholeMatch(game,i,j,true) ? 0 : 9;
     }
     if (argc==3 && std::string_view(argv[2])=="--matrix") {
         // A coverage sweep of all human pairings, including all mirrors and
@@ -85,7 +179,7 @@ int main(int argc, char** argv) {
         assert(cpu.state().side[0].hp<1000 || cpu.state().side[1].x!=150);
         return 0;
     }
-    assert(argc==2);
+    if (argc != 2) return 2;
     // At long range the solo camera follows P1. Two humans must be able to
     // see both fighters, including after knockback or retreat on either side.
     {
