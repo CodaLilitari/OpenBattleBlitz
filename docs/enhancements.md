@@ -69,7 +69,7 @@ Place `8-1.wav` beside it. This member requires exactly 95,232 frames of 44,100 
 
 The frame count already accounts for the playable loop boundary. Keep leading silence, attack timing, relative levels and the seam of each loop. The player keeps the original member, busy state, loop timing and channel volume curve. Switching a playing replacement with F4 crossfades over 220 output frames, about 5 ms, at its current position. A sound that is already playing continues to advance while muted.
 
-When a replacement overlaps other voices, their sum can clip even if each file has headroom. In the enhanced mix, the player previews 64 output frames of the current voices on temporary cursors. It briefly reduces peaks above 31,000 in the 16-bit mix and smoothly restores gain. This leaves the playback position in place. An isolated replacement plays at the selected channel volume. F4 fades out this protection as it restores the original mix. The check covers digital sample peaks before the output device.
+When a replacement overlaps other voices, their sum can clip even if each file has headroom. In the enhanced mix, the player previews 64 output frames of the current voices on temporary cursors. It briefly reduces peaks above 28,000 in the 16-bit mix and smoothly restores gain. The 1.37 dB margin leaves room for peaks between samples. Playback timing stays the same. An isolated replacement plays at the selected channel volume. F4 fades out this protection as it restores the original mix. This is a sample peak limit. Reconstructed peaks can still depend on the material and the output device.
 
 Keep packs made from the original game private. The player distribution includes the digit generator. It contains no extracted sounds, trained models or game data.
 

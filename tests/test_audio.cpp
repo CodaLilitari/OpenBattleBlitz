@@ -14,8 +14,9 @@ using Id = std::pair<int, int>;
 // These are observations, independent of the mixer's duration calculation.
 // See docs/verification.md for the measurement method and its limitations.
 const std::map<Id, size_t> periods = {
-    {{8, 50}, 250664}, {{8, 51}, 500006}, {{8, 52}, 192408}, {{8, 53}, 162774},
-    {{8, 56}, 1412348}, {{19, 132}, 376924}, {{20, 166}, 477472},
+    {{8, 49}, 129258}, {{8, 50}, 250664}, {{8, 51}, 500006}, {{8, 52}, 192408}, {{8, 53}, 162774},
+    {{8, 55}, 256442}, {{8, 56}, 1412348}, {{16, 143}, 16538}, {{18, 50}, 25314},
+    {{19, 132}, 376924}, {{20, 166}, 477472},
     {{21, 123}, 264688}, {{22, 82}, 329736}, {{23, 67}, 384994}
 };
 
@@ -47,8 +48,9 @@ bool testRoute(const std::shared_ptr<bb::MemberData>& member, bool hd) {
     return block[0]==block[1] && block[0]==(s.loop ? first : 0);
 }
 
-bool testLoop(const std::shared_ptr<bb::MemberData>& member, size_t expected) {
+bool testLoop(const std::shared_ptr<bb::MemberData>& member, size_t expected, bool hd) {
     bb::AudioMixer mixer;
+    mixer.setEnhanced(hd);
     mixer.play(1, member);
     const size_t full = 2 * member->sound->pcm.size(); // 22.05 kHz -> 44.1 kHz
     const size_t frames = 2 * full + 1024;
@@ -77,9 +79,11 @@ bool testLoop(const std::shared_ptr<bb::MemberData>& member, size_t expected) {
     mixer.setMuted(false);
     mixer.mixStereoS16(section.data(), skip);
     bool phase = std::equal(section.begin(), section.end(), output.begin() + 2 * skip);
-    std::printf("%d,%d,%zu,%zu,%zu,%d,%d,%d\n", member->castLib, member->number,
-                full, expected, measured, matches, int(silent), int(phase));
-    return matches == 1 && (!expected || measured == expected) && silent && phase && mixer.isBusy(1);
+    // Keep one CSV row per original loop when a replacement is supplied.
+    if (!hd)
+        std::printf("%d,%d,%zu,%zu,%zu,%d,%d,%d\n", member->castLib, member->number,
+                    full, expected, measured, matches, int(silent), int(phase));
+    return matches == 1 && measured == expected && silent && phase && mixer.isBusy(1);
 }
 } // namespace
 
@@ -128,7 +132,8 @@ int main(int argc, char** argv) {
             if (!s.loop) continue;
             ++loops;
             auto observed = pending.extract(Id{m->castLib, id});
-            if (s.pcm.size() < 128 || !testLoop(m, observed.empty() ? 0 : observed.mapped())) {
+            if (observed.empty() || s.pcm.size() < 128 || !testLoop(m, observed.mapped(), false) ||
+                (!s.hdPcm.empty() && !testLoop(m, observed.mapped(), true))) {
                 std::fprintf(stderr, "Loop check failed in %d.%d\n", m->castLib, id);
                 ++failed;
             }

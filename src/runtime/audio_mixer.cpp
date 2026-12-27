@@ -203,7 +203,9 @@ void AudioMixer::mixStereoS16(int16_t* out, int numFrames) {
     // intact. No delayed audio, allocations or callback-size-dependent gain.
     constexpr int kBlock = 512;
     constexpr int kAhead = 64; // about 1.45 ms at 44100 Hz
-    constexpr int kCeiling = 31000;
+    // Reserve 1.37 dB for peaks between output samples when voices overlap.
+    // A digital sample ceiling alone cannot guarantee a true-peak bound.
+    constexpr int kCeiling = 28000;
     constexpr int kUnity = 1 << 16;
     struct Frame { int32_t sum; int weight; bool overlap; };
     auto nextFrame = [target](Channel* channels, int& weight) {

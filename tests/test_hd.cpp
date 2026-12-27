@@ -67,14 +67,14 @@ void testOverlaps() {
             throw std::runtime_error("isolated sound changed");
     auto two=mix(true,2,6000);
     const auto [lo,hi]=std::minmax_element(two.begin(),two.end());
-    expect(*hi>30000 && *hi<32767 && *lo<-30000 && *lo>-32768,"HD overlap avoids saturation");
+    expect(*hi>27950 && *hi<=28000 && *lo<-27950 && *lo>=-28000,"HD overlap avoids saturation");
     expect(two[900*2]==9000 && two[985*2]<9000 && two[1060*2]<9000 && two.back()==9000,
            "short attack before peak and return to unity");
     for (const int chunk:{1,43,503,1024,1470})
         expect(two==mix(true,2,chunk),"output independent of callback size");
     auto loud=mix(true,8,127);
     const auto [min8,max8]=std::minmax_element(loud.begin(),loud.end());
-    expect(*max8<=31200 && *min8>=-31200,"bounded eight-channel mix");
+    expect(*max8<=28000 && *min8>=-28000,"bounded eight-channel mix");
     // Switch sources partway through recovery, with one channel missing a
     // replacement. A single source must not move ahead during the lookahead.
     auto dry=std::make_shared<MemberData>();
@@ -90,7 +90,7 @@ void testOverlaps() {
     partial.play(2,dry);
     std::vector<int16_t> first(2*1093);
     partial.mixStereoS16(first.data(),1093);
-    expect(first[1000*2]>30000 && first[1000*2]<32767,"partial pack still protects overlaps");
+    expect(first[1000*2]>27950 && first[1000*2]<=28000,"partial pack still protects overlaps");
     partial.setEnhanced(false);
     std::vector<int16_t> switched(2*256);
     partial.mixStereoS16(switched.data(),256);
@@ -103,6 +103,18 @@ void testOverlaps() {
     expect(std::equal(switched.begin(),switched.end(),one.begin()),"no stale attenuation after stopAll");
     s.hdPcm.clear();
     expect(classic==mix(true,2,127),"unpacked channels retain exact output");
+
+    // Six samples per cycle at 44.1 kHz. The crest of this 7350 Hz tone is
+    // halfway between samples. At a steady gain its amplitude is 2/sqrt(3)
+    // times the largest sample. This exercises one specific intersample
+    // peak, without claiming a general true-peak limiter.
+    constexpr int16_t cycle[] = {0, 16500, 16500, 0, -16500, -16500};
+    for (int i=0; i<6000; ++i) s.hdPcm.push_back(cycle[i%6]);
+    const auto pair=mix(true,2,1470);
+    const auto [low,high]=std::minmax_element(pair.begin()+2048,pair.begin()+8192);
+    const int64_t peak=std::max(int(*high),-int(*low));
+    expect(peak>27000 && 4*peak*peak<3LL*32767*32767,
+           "reserve headroom between samples of overlapping voices");
 }
 
 void test(const fs::path& dir) {

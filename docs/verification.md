@@ -137,11 +137,15 @@ We compared recurring windows of the player's output. For mixed fight audio, we 
 
 | Cast | Member | Scene | Full decoded length at 44.1 kHz | Observed repeat period in output frames |
 |---|---|---|---:|---:|
+| 8 | 49 | Keyboard loop after a loss | 129,280 | 129,258 |
 | 8 | 50 | Gizmo fight | 250,690 | 250,664 |
 | 8 | 51 | Jinx fight | 500,036 | 500,006 |
 | 8 | 52 | Plasmus fight | 192,424 | 192,408 |
 | 8 | 53 | Mammoth fight | 162,780 | 162,774 |
+| 8 | 55 | Titans victory | 256,446 | 256,442 |
 | 8 | 56 | Title | 1,412,376 | 1,412,348 |
+| 16 | 143 | Cyborg’s cannon | 16,578 | 16,538 |
+| 18 | 50 | Beast Boy’s gallop | 25,342 | 25,314 |
 | 19 | 132 | Jinx fight | 376,954 | 376,924 |
 | 20 | 166 | Gizmo fight | 477,474 | 477,472 |
 | 21 | 123 | Mammoth fight | 264,718 | 264,688 |
@@ -150,6 +154,10 @@ We compared recurring windows of the player's output. For mixed fight audio, we 
 
 The mixer uses a model inferred from these intervals. Truncate the header duration to whole milliseconds, round to the nearest output frame and finish the current source sample. The model applies to loops only. It predicts the observations for the supplied 22,050 Hz regions. The original player's internal implementation remains unknown.
 
+Four more measurements tested that model. The keyboard and Titans cues each gave the same period in three separate sections (0–4%, 4–8%, 8–12%). Cyborg’s cannon can stop partway through its second pass. In three attacks we aligned short sections, subtracted their offsets in the source and measured a gap of 16,538 frames each time.
+
+Beast Boy’s gallop usually stops on impact. Pressing **P** during a charge kept the sound running. We also paused during Cyborg’s cannon. Matching the central 90% of each sample across two paused attacks per character gave ten gaps of 25,314 frames for the gallop and thirteen of 16,538 for the cannon. Short sections sometimes matched unrelated sounds, so we looked for agreement across multiple sections or repetitions.
+
 To test the native mixer in memory, use the same reference package as for the replays. These commands never open a sound device or save decoded audio.
 
 ```bash
@@ -157,7 +165,7 @@ make BUILD_DIR="$B" GAME_ZIP="$GAME_ZIP" audio-tests
 make BUILD_DIR="$B" win64-audio-tests
 ```
 
-On Windows run `bb_audio_tests.exe path\to\ttbattleblitz.zip`. Both versions check the decoded lengths of 135 sounds and scan for one exact lag across both channels of each loop, including mute and resume across a loop boundary. The ten observed periods are test fixtures in `tests/test_audio.cpp`. The four rows with zero in `projectorFramesOrZero` have no independent period measurement. Those rows test repeatability and mute behavior only. The earlier mixer produced the full decoded lengths for all ten measured loops.
+On Windows run `bb_audio_tests.exe path\to\ttbattleblitz.zip`. Both versions check the decoded lengths of 135 sounds and scan for one exact lag across both channels of each loop, including mute and resume across a loop boundary. All 14 measured periods are fixtures in `tests/test_audio.cpp`. An unrecognized loop or a period mismatch fails the test. Pass a sound pack as the second argument to repeat the sample, period, mute and phase checks on replacements too. The CSV keeps one row per original loop. The program reports the replacement count separately.
 
 ### Volume and fades
 
