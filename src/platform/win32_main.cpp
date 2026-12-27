@@ -26,6 +26,7 @@
 #include "../extract/director_loader.hpp"
 #include "../extract/zip_reader.hpp"
 #include "../runtime/director_engine.hpp"
+#include "../runtime/enhancements.hpp"
 #include "input_time.hpp"
 #include "live_input.hpp"
 #include "win32_gamepad.hpp"
@@ -299,6 +300,8 @@ struct AppState {
     WinAudioOut audioOut;
     HWND hwnd = nullptr;
 
+    bb::EnhancementOptions options;
+    bool packError = false;
     bool sharpPixels = true;
     bool fullscreen = false;
     WINDOWPLACEMENT savedPlacement{};
@@ -317,9 +320,10 @@ struct AppState {
         const char* mode = engine->handlerCoverage().complete() ? "Static Recomp" : "Native Engine";
         char buf[256];
         std::snprintf(buf, sizeof(buf),
-                      "OpenBattleBlitz (%s%s) — [F2: %s | F5: %s | F11: Fullscreen]",
-                      mode, game.referenceData ? "" : ", modified data",
-                      sharpPixels ? "Sharp" : "Smooth",
+                      "OpenBattleBlitz (%s%s) — [F2: %s | F3: %s%s | F5: %s | F11: Fullscreen]",
+                      mode, game.referenceData ? "" : ", modified data", sharpPixels ? "Sharp" : "Smooth",
+                      !options.hd ? "Original" : game.textureCount ? "HD pack" : "Ink 2x",
+                      !game.soundCount ? "" : engine->audio().isEnhanced() ? " | F4: HD audio" : " | F4: Original audio",
                       !audioOut.available() ? "No audio device" : engine->audio().isMuted() ? "Muted" : "Audio On");
         SetWindowTextW(hwnd, utf8ToUtf16(buf).c_str());
     }
@@ -413,8 +417,10 @@ struct AppState {
             FillRect(hdc, &rgt, black);
         }
 
-        int sw = engine->stage().width();
-        int sh = engine->stage().height();
+        const auto& stage = engine->stage();
+        const int scale = stage.displayScale(options.hd);
+        int sw = stage.width() * scale;
+        int sh = stage.height() * scale;
         BITMAPINFO bmi{};
         bmi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
         bmi.bmiHeader.biWidth = sw;
@@ -426,14 +432,19 @@ struct AppState {
         SetStretchBltMode(hdc, sharpPixels ? COLORONCOLOR : HALFTONE);
         if (!sharpPixels) SetBrushOrgEx(hdc, 0, 0, nullptr);
         StretchDIBits(hdc, viewX, viewY, viewW, viewH, 0, 0, sw, sh,
-                      engine->stage().framebuffer().data(), &bmi, DIB_RGB_COLORS, SRCCOPY);
+                      stage.displayBuffer(options.hd).data(), &bmi, DIB_RGB_COLORS, SRCCOPY);
     }
 
     bool loadData(const std::string& path, std::string& err) {
+        packError = false;
         bb::ZipArchive pkg;
         if (!bb::loadGamePackage(path, pkg, err)) return false;
         bb::GameData newGame;
         if (!bb::loadGameData(pkg, newGame, err)) return false;
+        if (!bb::loadEnhancements(newGame, options, err)) {
+            packError = true;
+            return false;
+        }
 
         // The current session and audio remain alive if a dropped file is rejected.
         audioOut.stop();
@@ -494,12 +505,24 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         case WM_KEYDOWN: {
             if (!app) break;
             // Toggle shortcuts only on the initial keydown (previous state bit 30).
-            if ((lp & (1L << 30)) && (wp == VK_F11 || wp == VK_F2 || wp == VK_F5)) return 0;
+            if ((lp & (1L << 30)) && (wp == VK_F11 || wp == VK_F2 || wp == VK_F3 || wp == VK_F4 || wp == VK_F5)) return 0;
             if (wp == VK_F11) { app->toggleFullscreen(); return 0; }
             if (wp == VK_F2) {
                 app->sharpPixels = !app->sharpPixels;
                 app->updateTitle();
                 InvalidateRect(hwnd, nullptr, FALSE);
+                return 0;
+            }
+            if (wp == VK_F3 && app->engine) {
+                app->options.hd = !app->options.hd;
+                app->updateTitle();
+                InvalidateRect(hwnd, nullptr, FALSE);
+                return 0;
+            }
+            if (wp == VK_F4 && app->engine && app->game.soundCount) {
+                auto& audio = app->engine->audio();
+                audio.setEnhanced(!audio.isEnhanced());
+                app->updateTitle();
                 return 0;
             }
             if (wp == VK_F5 && app->engine) {
@@ -585,8 +608,17 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int nCmdShow) {
     std::string dataPath;
     int argc = 0;
     LPWSTR* argv = CommandLineToArgvW(GetCommandLineW(), &argc);
-    if (argv && argc >= 2) dataPath = utf16ToUtf8(argv[1]);
-    if (argv) LocalFree(argv);
+    std::vector<std::string> args;
+    if (argv) {
+        for (int i=1; i<argc; ++i) args.push_back(utf16ToUtf8(argv[i]));
+        LocalFree(argv);
+    }
+    std::string why;
+    if (!bb::playerArguments(args,dataPath,app.options,why)) {
+        MessageBoxW(nullptr, utf8ToUtf16(why).c_str(), L"OpenBattleBlitz arguments", MB_OK | MB_ICONERROR);
+        timeEndPeriod(1);
+        return 1;
+    }
 
     if (dataPath.empty()) dataPath = autoFindDataPath();
     if (dataPath.empty()) {
@@ -621,6 +653,12 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int nCmdShow) {
 
     std::string err;
     while (!app.loadData(dataPath, err)) {
+        if (app.packError) {
+            MessageBoxW(app.hwnd, utf8ToUtf16(err).c_str(), L"OpenBattleBlitz pack error", MB_OK | MB_ICONERROR);
+            DestroyWindow(app.hwnd);
+            timeEndPeriod(1);
+            return 1;
+        }
         std::wstring msg = L"Could not load Battle Blitz data:\n" + utf8ToUtf16(err) +
                            L"\n\nSelect another ttbattleblitz.zip or game.dcr?";
         if (MessageBoxW(app.hwnd, msg.c_str(), L"OpenBattleBlitz", MB_YESNO | MB_ICONERROR) != IDYES) {

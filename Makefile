@@ -20,6 +20,7 @@ CORE_SRCS := \
 	src/extract/director_loader.cpp \
 	src/runtime/lingo_value.cpp \
 	src/runtime/audio_mixer.cpp \
+	src/runtime/enhancements.cpp \
 	src/runtime/stage.cpp \
 	src/runtime/director_engine.cpp
 
@@ -145,8 +146,12 @@ $(OBJ_LINUX)/tests/%.o: tests/%.cpp
 	@mkdir -p $(dir $@)
 	$(CXX) $(CXXFLAGS) -MMD -MP -c $< -o $@
 
-test: $(BUILD_DIR)/bb_tests
+$(BUILD_DIR)/bb_hd_tests: $(CORE_OBJS_LINUX) $(OBJ_LINUX)/tests/test_hd.o
+	$(CXX) $(CXXFLAGS) $^ -o $@
+
+test: $(BUILD_DIR)/bb_tests $(BUILD_DIR)/bb_hd_tests
 	$(BUILD_DIR)/bb_tests
+	$(PYTHON) -B tests/test_hd.py $(BUILD_DIR)/bb_hd_tests
 	$(PYTHON) -B tests/test_verifier.py
 
 clean:

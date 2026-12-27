@@ -301,6 +301,10 @@ int main() {
             {1600,900}, {800,600}, {1280,720}, {720,1280}, {1001,701}, {1919,1079}, {320,201}};
         for (auto [w,h] : sizes) measure(app, w, h, totals);
 
+        app.options.hd = true;
+        for (auto [w,h] : sizes) measure(app, w, h, totals);
+        app.options.hd = false;
+
         // Bit 30 flags a key that was already down. It must not toggle again.
         auto key = [&](WPARAM code, bool repeat) {
             wndProc(app.hwnd, WM_KEYDOWN, code, (repeat ? (1L << 30) : 0) | 1);
@@ -309,6 +313,15 @@ int main() {
         check(!app.sharpPixels);
         key(VK_F2, true);
         if (app.sharpPixels) ++totals.badRepeat;
+        key(VK_F3, false);
+        check(app.options.hd);
+        key(VK_F3, true);
+        if (!app.options.hd) ++totals.badRepeat;
+        app.game.soundCount = 1;
+        key(VK_F4, false);
+        check(!app.engine->audio().isEnhanced());
+        key(VK_F4, true);
+        if (app.engine->audio().isEnhanced()) ++totals.badRepeat;
         key(VK_F5, false);
         check(app.engine->audio().isMuted());
         key(VK_F5, true);

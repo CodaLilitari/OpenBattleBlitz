@@ -36,9 +36,11 @@ jobs:
             README.md
             .recomp.json
             docs/verification.md
+            docs/enhancements.md
             docs/screenshots/*.png
             tests/replays.json
             tests/reference/LICENSE.txt
+            tools/make_hd_digits.py
             tools/run_replays.py
             tools/verify_replay.py
           include-hidden-files: true

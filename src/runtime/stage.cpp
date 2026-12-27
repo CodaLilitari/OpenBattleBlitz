@@ -387,6 +387,9 @@ void Stage::reset(const GameData* game) {
     bgColor_ = game ? game->score.stageBgColor : 0xFF000000u;
     firstRender_ = true;
     fb_.assign(size_t(width_) * height_, bgColor_);
+    scale_ = game ? game->textureScale : 1;
+    artwork_.assign(scale_ > 1 ? fb_.size()*scale_*scale_ : 0, bgColor_);
+    covered_.assign(scale_ > 1 ? fb_.size() : 0, 0);
     drawnState_.clear();
     loopStates_.clear();
     updList_.clear();
@@ -986,6 +989,97 @@ int Stage::spriteAt(int x, int y) const {
 // =========================================================================
 // Software 32-bit BGRA Director 8 Renderer
 // =========================================================================
+// Unreplaced layers retain the native coverage and ink calculation. Apply
+// their color to each display pixel so blends still see detail underneath.
+void Stage::paintBlock(int x, int y, uint32_t src, int ink, int blendRaw) {
+    if (!covered_[size_t(y)*width_ + x]) return;
+    const int stride = width_ * scale_;
+    uint32_t* row = artwork_.data() + size_t(y) * scale_ * stride + x*scale_;
+    const bool copy = !blendRaw && ink != kInkNotGhost && ink != kInkDarken && ink != kInkDarkest;
+    for (int dy = 0; dy < scale_; ++dy) {
+        if (copy) std::fill_n(row, scale_, src | 0xff000000u);
+        else for (int i = 0; i < scale_; ++i) row[i] = composePixel(src, row[i], ink, blendRaw);
+        if (dy + 1 < scale_) row += stride;
+    }
+}
+
+void Stage::drawArtwork(const BitmapData& bmp, const LRect& dst, const double* quad,
+                        int ink, int blendRaw, const IRect& clip, uint32_t foreColor) {
+    const auto& tex = *bmp.texture;
+    // Promote only pixels touched by pack members. Start from the complete
+    // lower layers, even where the replacement will be fully transparent.
+    IRect bounds{dst.left, dst.top, dst.right, dst.bottom};
+    if (quad) {
+        double loX=quad[0], hiX=loX, loY=quad[1], hiY=loY;
+        for (int i=2; i<8; i+=2) {
+            loX=std::min(loX,quad[i]); hiX=std::max(hiX,quad[i]);
+            loY=std::min(loY,quad[i+1]); hiY=std::max(hiY,quad[i+1]);
+        }
+        bounds = {int(std::clamp(loX-2,-32000.0,32000.0)), int(std::clamp(loY-2,-32000.0,32000.0)),
+                  int(std::clamp(hiX+2,-32000.0,32000.0)), int(std::clamp(hiY+2,-32000.0,32000.0))};
+    }
+    for (int y=std::max(clip.top,bounds.top); y<std::min(clip.bottom,bounds.bottom); ++y) {
+        for (int x=std::max(clip.left,bounds.left); x<std::min(clip.right,bounds.right); ++x) {
+            const size_t i=size_t(y)*width_+x;
+            if (!covered_[i]) {
+                covered_[i]=1;
+                paintBlock(x,y,fb_[i],kInkCopy,0);
+            }
+        }
+    }
+    const int stride = width_ * scale_;
+    const bool masked = !tex.explicitAlpha && (ink == kInkMatte || ink == kInkNotGhost ||
+                                               (ink == kInkDarken && blendRaw > 0));
+    const bool keyed = !tex.explicitAlpha && ink == kInkBgTransparent;
+    const auto* matte = masked ? &bmp.getMatteMask() : nullptr;
+    auto paint = [&](uint32_t& dstPx, int u, int v) {
+        uint32_t px = tex.pixels[size_t(v)*tex.width + u];
+        const int a = int(px >> 24);
+        if (!a) return;
+        if (keyed || matte) {
+            const size_t index = size_t(v/scale_) * bmp.width + (u/scale_);
+            if (matte && !(*matte)[index]) return;
+            if (keyed && (bmp.pixels[index] & 0xffffffu) == (bmp.keyColorRGB & 0xffffffu)) return;
+        }
+        if (bmp.bitDepth == 1 && !(px & 0xffffffu)) px = foreColor;
+        uint32_t mixed = composePixel(px | 0xff000000u, dstPx, ink, blendRaw);
+        dstPx = a == 255 ? mixed : blendPixel(mixed, dstPx, a + (a >> 7));
+    };
+    if (quad) {
+        double corners[8];
+        for (int i=0; i<8; ++i) corners[i]=std::clamp(quad[i]*scale_, -16000.0, 16000.0);
+        const IRect area{clip.left*scale_, clip.top*scale_, clip.right*scale_, clip.bottom*scale_};
+        std::vector<QuadSpan> spans;
+        buildQuadSpans(corners, tex.width, tex.height, area, spans);
+        for (const auto& span : spans) {
+            int32_t u=span.u, v=span.v;
+            auto* row=artwork_.data()+size_t(span.y)*stride;
+            for (int x=span.x0; x<span.x1; ++x, u+=span.du, v+=span.dv)
+                if (u>=0 && v>=0 && (u>>16)<tex.width && (v>>16)<tex.height)
+                    paint(row[x],u>>16,v>>16);
+        }
+        return;
+    }
+
+    const int left = std::max(dst.left, clip.left), right = std::min(dst.right, clip.right);
+    const int top = std::max(dst.top, clip.top), bottom = std::min(dst.bottom, clip.bottom);
+    if (left >= right || top >= bottom) return;
+    const int w = (right-left)*scale_, h = (bottom-top)*scale_;
+    const int64_t sx = int64_t(left-dst.left)*scale_, sy = int64_t(top-dst.top)*scale_;
+    // Avoid rounding at dirty-rectangle boundaries by sampling in sprite coordinates.
+    const bool direct = dst.width()==bmp.width && dst.height()==bmp.height;
+    std::vector<int> cols;
+    if (!direct) {
+        cols.resize(w);
+        for (int x=0; x<w; ++x) cols[x] = int((sx+x)*bmp.width/dst.width());
+    }
+    for (int y=0; y<h; ++y) {
+        auto* row = artwork_.data()+size_t(top*scale_+y)*stride+left*scale_;
+        const int v = direct ? int(sy+y) : int((sy+y)*bmp.height/dst.height());
+        for (int x=0; x<w; ++x) paint(row[x],direct ? int(sx+x) : cols[x],v);
+    }
+}
+
 void Stage::drawBitmapDirect(const BitmapData& bmp, int dstX, int dstY, int ink, int blendRaw,
                              const IRect& clip, uint32_t foreColor) {
     int x0 = std::max(clip.left, dstX);
@@ -999,6 +1093,10 @@ void Stage::drawBitmapDirect(const BitmapData& bmp, int dstX, int dstY, int ink,
     const uint32_t keyRGB = bmp.keyColorRGB & 0x00FFFFFFu;
     const std::vector<uint8_t>* matte = masked ? &bmp.getMatteMask() : nullptr;
     const bool tint1Bit = (bmp.bitDepth == 1 && foreColor != 0xFF000000u);
+    const bool mirror = scale_ > 1 && !bmp.texture;
+    if (scale_ > 1 && bmp.texture)
+        drawArtwork(bmp, LRect(dstX,dstY,dstX+bmp.width,dstY+bmp.height), nullptr,
+                    ink, blendRaw, clip, foreColor);
 
     for (int y = y0; y < y1; ++y) {
         int sy = y - dstY;
@@ -1011,6 +1109,7 @@ void Stage::drawBitmapDirect(const BitmapData& bmp, int dstX, int dstY, int ink,
             uint32_t px = srow[sx];
             if (keyed && (px & 0x00FFFFFFu) == keyRGB) continue;
             if (tint1Bit && (px & 0x00FFFFFFu) == 0u) px = foreColor;
+            if (mirror) paintBlock(x,y,px,ink,blendRaw);
             drow[x] = composePixel(px, drow[x], ink, blendRaw);
         }
     }
@@ -1037,6 +1136,8 @@ void Stage::drawBitmapStretched(const BitmapData& bmp, const LRect& dst, int ink
     IRect sc{l, t, sw - r, sh - b};
     if (sc.empty()) return;
 
+    const bool mirror = scale_ > 1 && !bmp.texture;
+    if (scale_ > 1 && bmp.texture) drawArtwork(bmp,dst,nullptr,ink,blendRaw,clip);
     int scw = sc.right - sc.left, dcw = c.right - c.left;
     bool hScale = (scw != dcw);
     bool vScale = ((sc.bottom - sc.top) != (c.bottom - c.top));
@@ -1149,6 +1250,7 @@ void Stage::drawBitmapStretched(const BitmapData& bmp, const LRect& dst, int ink
                 if (keyed) vis = ((sv & 0x00FFFFFFu) != keyRGB);
             }
             if (!vis) continue;
+            if (mirror) paintBlock(c.left+i,y,sv,ink,blendRaw);
             drow[i] = composePixel(sv, drow[i], ink, blendRaw);
         }
     }
@@ -1157,6 +1259,8 @@ void Stage::drawBitmapStretched(const BitmapData& bmp, const LRect& dst, int ink
 void Stage::drawBitmapQuad(const BitmapData& bmp, const double quad[8], int ink, int blendRaw,
                            const IRect& clip) {
     std::vector<QuadSpan> spans;
+    const bool mirror = scale_ > 1 && !bmp.texture;
+    if (scale_ > 1 && bmp.texture) drawArtwork(bmp,{},quad,ink,blendRaw,clip);
     buildQuadSpans(quad, bmp.width, bmp.height, clip, spans);
     if (spans.empty()) return;
 
@@ -1179,6 +1283,7 @@ void Stage::drawBitmapQuad(const BitmapData& bmp, const double quad[8], int ink,
             if (matte && !(*matte)[idx]) continue;
             uint32_t px = bmp.pixels[idx];
             if (keyed && (px & 0x00FFFFFFu) == keyRGB) continue;
+            if (mirror) paintBlock(x,sp.y,px,ink,blendRaw);
             drow[x] = composePixel(px, drow[x], ink, blendRaw);
         }
     }
@@ -1195,6 +1300,8 @@ void Stage::drawShape(const MemberData& m, uint32_t color, int x, int y, int w, 
     int L = blendRawToLevel(blendRaw);
     for (int py = y0; py < y1; ++py) {
         uint32_t* drow = fb_.data() + size_t(py) * width_;
+        if (scale_ > 1)
+            for (int px=x0; px<x1; ++px) paintBlock(px,py,color,kInkCopy,blendRaw);
         if (blendRaw <= 0) {
             for (int px = x0; px < x1; ++px) drow[px] = color | 0xFF000000u;
         } else {
@@ -1237,6 +1344,7 @@ void Stage::drawText(const MemberData& m, const LRect& r, int blendRaw, const IR
                             int px = gx + bit * scale + sx;
                             if (px < clip.left || px >= clip.right || px < r.left || px >= r.right) continue;
                             uint32_t& dst = fb_[size_t(py) * width_ + px];
+                            if (scale_ > 1) paintBlock(px,py,col,kInkCopy,blendRaw);
                             dst = (blendRaw > 0) ? blendPixel(col, dst, L) : col;
                         }
                     }
@@ -1382,6 +1490,12 @@ void Stage::render() {
     }
 
     for (const auto& rc : lastRegion_) {
+        if (scale_ > 1) {
+            for (int y=rc.top; y<rc.bottom; ++y) {
+                auto* start = covered_.data() + size_t(y)*width_;
+                std::fill(start+rc.left, start+rc.right, 0);
+            }
+        }
         // Fill stage bg inside rc
         for (int y = rc.top; y < rc.bottom; ++y) {
             uint32_t* row = fb_.data() + size_t(y) * width_;
@@ -1398,17 +1512,85 @@ void Stage::render() {
     }
 }
 
-bool Stage::savePng(const std::string& path) const {
+namespace {
+// A twofold display filter for inked artwork. Smooth just the corners of
+// diagonals. Flat fills, single dots and horizontal/vertical strokes stay sharp.
+int distanceRgb(uint32_t a, uint32_t b) {
+    return std::abs(int(a&255)-int(b&255)) + std::abs(int((a>>8)&255)-int((b>>8)&255)) +
+           std::abs(int((a>>16)&255)-int((b>>16)&255));
+}
+
+void inkScale2x(const std::vector<uint32_t>& src, int w, int h, const std::vector<uint8_t>& covered,
+                std::vector<uint32_t>& out) {
+    out.resize(src.size()*4);
+    for (int y=0; y<h; ++y) {
+        const auto* row = src.data() + size_t(y)*w;
+        const auto* top = y ? row-w : row;
+        const auto* bottom = y+1<h ? row+w : row;
+        auto* upper = out.data() + size_t(y)*4*w;
+        auto* lower = upper + 2*w;
+        for (int x=0; x<w; ++x) {
+            if (!covered.empty() && covered[size_t(y)*w+x]) continue;
+            const int l = x ? x-1 : x, r = x+1<w ? x+1 : x;
+            const auto c=row[x], u=top[x], d=bottom[x], a=row[l], b=row[r];
+            upper[2*x]=upper[2*x+1]=lower[2*x]=lower[2*x+1]=c;
+            if (u==d || a==b) continue;
+            auto corner = [c](uint32_t v, uint32_t h, uint32_t diagonal,
+                              uint32_t alongV, uint32_t alongH) {
+                const auto across = v==h ? v : blendPixel(v,h,128);
+                if (c==v && c==h) return c;
+                const int contrast = std::min(distanceRgb(c,v),distanceRgb(c,h));
+                if (contrast < 24 || 2*distanceRgb(v,h)>contrast)
+                    return blendPixel(across,c,60);
+                // A real continuation on either side distinguishes ink from
+                // a lone corner in a rectangular letter or a box.
+                const int support = (distanceRgb(c,alongV)*2 < contrast) +
+                                    (distanceRgb(c,alongH)*2 < contrast);
+                if (!support || (support==1 && distanceRgb(c,diagonal)*2<contrast))
+                    return blendPixel(across,c,52);
+                return blendPixel(across,c,support==2 ? 174 : 111);
+            };
+            upper[2*x]   = corner(u,a,top[l],top[r],bottom[l]);
+            upper[2*x+1] = corner(u,b,top[r],top[l],bottom[r]);
+            lower[2*x]   = corner(d,a,bottom[l],bottom[r],top[l]);
+            lower[2*x+1] = corner(d,b,bottom[r],bottom[l],top[r]);
+        }
+    }
+}
+} // namespace
+
+const std::vector<uint32_t>& Stage::displayBuffer(bool hd) const {
+    if (!hd) return fb_;
+    if (scale_ <= 2) {
+        inkScale2x(fb_,width_,height_,covered_,artwork_);
+    } else {
+        // 3x and 4x packs use integer replication between custom sprites.
+        const int stride=width_*scale_;
+        for (int y=0; y<height_; ++y) {
+            for (int x=0; x<width_; ++x) {
+                const size_t i=size_t(y)*width_+x;
+                if (covered_[i]) continue;
+                for (int r=0; r<scale_; ++r)
+                    std::fill_n(artwork_.data()+size_t(y*scale_+r)*stride+x*scale_,scale_,fb_[i]);
+            }
+        }
+    }
+    return artwork_;
+}
+
+bool Stage::savePng(const std::string& path, bool hd) const {
+    const auto& pixels = displayBuffer(hd);
+    const int w = width_ * displayScale(hd), h = height_ * displayScale(hd);
     // Convert ARGB (0xFFRRGGBB) to RGBA bytes for stbi_write_png
-    std::vector<uint8_t> rgba(size_t(width_) * height_ * 4);
-    for (size_t i = 0; i < fb_.size(); ++i) {
-        uint32_t c = fb_[i];
+    std::vector<uint8_t> rgba(pixels.size() * 4);
+    for (size_t i = 0; i < pixels.size(); ++i) {
+        uint32_t c = pixels[i];
         rgba[i * 4 + 0] = uint8_t((c >> 16) & 0xFFu);
         rgba[i * 4 + 1] = uint8_t((c >> 8) & 0xFFu);
         rgba[i * 4 + 2] = uint8_t(c & 0xFFu);
         rgba[i * 4 + 3] = 255;
     }
-    return stbi_write_png(path.c_str(), width_, height_, 4, rgba.data(), width_ * 4) != 0;
+    return stbi_write_png(path.c_str(), w, h, 4, rgba.data(), w * 4) != 0;
 }
 
 } // namespace bb

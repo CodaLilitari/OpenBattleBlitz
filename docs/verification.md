@@ -113,7 +113,7 @@ Run these from the repository root with the same recordings and package used abo
 
 ## Testing the interactive players
 
-- `make BUILD_DIR="$B" win64-tests` builds a console test for Windows. Run `bb_win32_tests.exe` on Windows. It checks 11 hidden window layouts, every client pixel and mouse hit, key repeat, multi-slot XInput, lost focus, and WinMM startup and streaming errors. The gamepad and WinMM drivers are simulated. While focused, a worker samples a connected XInput device separately from rendering, with a requested interval of 4 ms. The game thread requests at most 8 ms of sleep between polls while connected. The worker uses a high-resolution waitable timer when available. OS scheduling and device updates can still hide taps shorter than the sampling gap.
+- `make BUILD_DIR="$B" win64-tests` builds a console test for Windows. Run `bb_win32_tests.exe` on Windows. It checks 11 client sizes in each of the original and 2× views using a hidden test window. It covers every client pixel and mouse hit on a solid stage, key repeat for F2 through F5, multi-slot XInput, lost focus, and WinMM startup and streaming errors. The gamepad and WinMM drivers are simulated. While focused, a worker samples a connected XInput device separately from rendering, with a requested interval of 4 ms. The game thread requests at most 8 ms of sleep between polls while connected. The worker uses a high-resolution waitable timer when available. OS scheduling and device updates can still hide taps shorter than the sampling gap.
 - `make BUILD_DIR="$B" sdl-tests` runs a Linux test with two virtual gamepads, covering taps, simultaneous inputs, a keyboard holding the same action, focus changes and unplugging the current pad. It skips the virtual failover test if physical joysticks are present.
 - `make BUILD_DIR="$B" test` exercises the shared tick scheduler. Events that arrive during a short stall wait for their own deadlines. When the next frame is over seven frame periods late, the schedule resumes from the current wall time. The test also checks that muted audio advances and that switching to silent timing preserves loops and the remaining duration of effects.
 
@@ -122,6 +122,12 @@ The local verification used four additional controlled recordings outside the pi
 ### Does sound playback change the replay?
 
 We also ran all 30 inputs on Linux with an instrumented bytecode runner. A local observer replaced the silent clock with the native mixer and mixed 1,470 stereo frames after each tick. For every tick, it took the SHA-256 of the 600×400 stage as packed RGB in row order. We supplied the observer only with the game and inputs. After each run, all **81,412** hashes matched the corresponding original-player RGB digests, and the 274 standard gameplay checkpoints passed. This checks game behavior with the mixer active. It cannot compare the complete sound mix or reproduce hardware scheduling.
+
+### Optional picture and audio
+
+The [pack guide](enhancements.md) explains the file formats and how to repeat the checks. `make test` includes synthetic PNG and WAV fixtures, switches during a loop, overlap, clipping, original hit masks, and a data-free check of the digit generator at all three scales. For a real recording, compare the stage trace with and without packs. Compare a separate `--dump` from the same tick to inspect the final enhanced picture.
+
+For an installed sound pack, run `bb_audio_tests <package> <sound-directory>`. This checks original playback, the selected replacements and their end times, including mute and resume on loops. Run `bb_headless` with `--mix-audio` or `--sounds <sound-directory>` to exercise the mixer over a replay. The output hash covers the samples from this player before the audio device.
 
 ## Sound loop checks
 

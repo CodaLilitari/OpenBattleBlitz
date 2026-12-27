@@ -145,7 +145,10 @@ public:
     void render();
 
     // Helper: write framebuffer to a PNG file
-    bool savePng(const std::string& path) const;
+    // Display-only output. Replay hashes, script reads and hits stay in stage pixels.
+    int displayScale(bool hd) const { return hd ? (scale_ > 1 ? scale_ : 2) : 1; }
+    const std::vector<uint32_t>& displayBuffer(bool hd) const;
+    bool savePng(const std::string& path, bool hd = false) const;
 
 private:
     struct DrawnState {
@@ -187,6 +190,13 @@ private:
 
     std::array<SpriteChannel, kChannelCount + 1> channels_;
     std::vector<uint32_t> fb_;
+    int scale_ = 1;
+    mutable std::vector<uint32_t> artwork_;
+    std::vector<uint8_t> covered_;
+
+    void paintBlock(int x, int y, uint32_t src, int ink, int blendRaw);
+    void drawArtwork(const BitmapData& bmp, const LRect& dst, const double* quad,
+                     int ink, int blendRaw, const IRect& clip, uint32_t foreColor = 0xff000000u);
     std::unordered_map<int, DrawnState> drawnState_;
     std::unordered_map<int, LoopState> loopStates_;
     std::vector<IRect> updList_;

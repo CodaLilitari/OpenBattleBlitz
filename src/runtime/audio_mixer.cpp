@@ -20,11 +20,13 @@ const auto volumeGain = [] {
     return gains;
 }();
 
+} // namespace
+
 // The Projector repeats at a whole-millisecond duration, rounded to the
 // nearest output frame, then advanced to a complete source sample. Keeping
 // every decoded tail sample makes the next repetition drift later each time.
 // See docs/verification.md for measured periods and limits of this model.
-size_t playbackFrames(const SoundData& sound) {
+size_t AudioMixer::playbackFrames(const SoundData& sound) {
     const auto full = sound.pcm.size();
     if (!sound.loop || sound.sampleRate <= 0 || sound.sampleCount <= 0) return full;
     constexpr int64_t rate = AudioMixer::kOutputRate;
@@ -35,14 +37,13 @@ size_t playbackFrames(const SoundData& sound) {
     return std::min(samples, full);
 }
 
-} // namespace
-
 AudioMixer::AudioMixer() {
     reset();
 }
 
 void AudioMixer::reset() {
     std::lock_guard<std::mutex> lock(mutex_);
+    hdWeight_ = isEnhanced() ? kSwitchFrames : 0;
     for (int i = 0; i <= kChannels; ++i) {
         ch_[i] = Channel{};
     }
@@ -73,6 +74,18 @@ void AudioMixer::updateVirtualClock(double nowMs) {
 
 void AudioMixer::setMuted(bool muted) {
     muted_.store(muted, std::memory_order_relaxed);
+}
+
+void AudioMixer::setEnhanced(bool enabled) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    enhanced_.store(enabled, std::memory_order_relaxed);
+    // Crossfade in place only when switching a playing sample. A new game
+    // or a silent mixer can take the selected source immediately.
+    if (!virtualMode_ && !isMuted()) {
+        for (const auto& c : ch_)
+            if (c.playing && c.sound && !c.sound->hdPcm.empty()) return;
+    }
+    hdWeight_ = enabled ? kSwitchFrames : 0;
 }
 
 void AudioMixer::play(int channel, std::shared_ptr<MemberData> member) {
@@ -164,6 +177,7 @@ void AudioMixer::mixStereoS16(int16_t* out, int numFrames) {
         std::fill(out, out + size_t(numFrames) * 2, int16_t(0));
         // Still advance playback positions so sounds finish naturally while muted!
         std::lock_guard<std::mutex> lock(mutex_);
+        hdWeight_ = isEnhanced() ? kSwitchFrames : 0;
         for (int i = 1; i <= kChannels; ++i) {
             auto& c = ch_[i];
             if (!c.playing || !c.sound || c.sound->pcm.empty()) continue;
@@ -179,7 +193,9 @@ void AudioMixer::mixStereoS16(int16_t* out, int numFrames) {
     }
 
     std::lock_guard<std::mutex> lock(mutex_);
+    const int target = isEnhanced() ? kSwitchFrames : 0;
     for (int f = 0; f < numFrames; ++f) {
+        if (hdWeight_ != target) hdWeight_ += target ? 1 : -1;
         int32_t acc = 0;
         for (int i = 1; i <= kChannels; ++i) {
             auto& c = ch_[i];
@@ -202,6 +218,15 @@ void AudioMixer::mixStereoS16(int16_t* out, int numFrames) {
             if (idx1 >= n) idx1 = c.loop ? 0 : (n - 1);
             double frac = c.samplePos - double(idx0);
             double sample = double(pcm[idx0]) + (double(pcm[idx1]) - double(pcm[idx0])) * frac;
+            // All supported pack sources are 22.05 kHz. Keep the original half-sample
+            // clock, loop, member and busy state even when switching partway through.
+            if (hdWeight_ && !c.sound->hdPcm.empty()) {
+                const size_t frame = size_t(c.samplePos * 2);
+                if (frame < c.sound->hdPcm.size()) {
+                    double hd = c.sound->hdPcm[frame];
+                    sample = hdWeight_ == kSwitchFrames ? hd : sample + (hd-sample)*hdWeight_/kSwitchFrames;
+                }
+            }
             acc += static_cast<int32_t>(sample * volumeGain[c.volume]);
 
             c.samplePos += step;

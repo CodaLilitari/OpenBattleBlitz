@@ -19,6 +19,9 @@ public:
     void setVirtualClock(bool enabled, double nowMs = 0.0);
     void updateVirtualClock(double nowMs);
     void setMuted(bool muted);
+    void setEnhanced(bool enabled);
+    bool isEnhanced() const { return enhanced_.load(std::memory_order_relaxed); }
+    static size_t playbackFrames(const SoundData& sound);
     bool isMuted() const { return muted_.load(std::memory_order_relaxed); }
 
     void play(int channel, std::shared_ptr<MemberData> member);
@@ -49,6 +52,9 @@ private:
     bool virtualMode_ = false;
     double virtualNowMs_ = 0.0;
     std::atomic<bool> muted_{false};
+    static constexpr int kSwitchFrames = kOutputRate / 200; // about 5 ms
+    int hdWeight_ = kSwitchFrames;
+    std::atomic<bool> enhanced_{true}; // only takes effect for an explicitly loaded sound pack
 };
 
 } // namespace bb

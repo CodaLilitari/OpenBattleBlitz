@@ -125,7 +125,15 @@ struct LingoScript {
     std::unordered_map<std::string, int> handlerByLowerName;
 };
 
+// Optional display artwork. Script-generated bitmaps have no replacement.
+struct HdTexture {
+    int width = 0, height = 0;
+    bool explicitAlpha = false;
+    std::vector<uint32_t> pixels; // straight alpha, 0xAARRGGBB
+};
+
 struct BitmapData {
+    std::shared_ptr<const HdTexture> texture;
     int width = 0;
     int height = 0;
     int regX = 0;
@@ -155,6 +163,8 @@ struct SoundData {
     // Decoded trimmed mono PCM samples [skipSamples, skipSamples + sampleCount)
     mutable std::vector<int16_t> pcm;
     mutable bool decoded = false;
+    // A replacement covers the original playable region at the mixer's output rate.
+    std::vector<int16_t> hdPcm;
     void ensureDecoded() const;
 };
 
@@ -240,6 +250,8 @@ struct GameData {
     std::string sha1Hex;      // Container, empty for a directory.
     std::string contentSha1;  // Same for matching files across directories and ZIPs.
     bool referenceData = false;
+    int textureScale = 1;
+    size_t textureCount = 0, soundCount = 0;
     std::vector<CastLibData> castLibs; // index 0 = castLib 1
     std::unordered_map<std::string, int> castLibByLowerName;
     ScoreData score;

@@ -4,6 +4,9 @@
 #include "../extract/director_loader.hpp"
 #include "../extract/zip_reader.hpp"
 #include "../runtime/director_engine.hpp"
+#include "../runtime/enhancements.hpp"
+
+#include <array>
 
 #include <algorithm>
 #include <charconv>
@@ -52,6 +55,7 @@ int run(int argc, char** argv) {
         std::puts("bb_headless <zip|directory|game.dcr> [--scenario FILE] [--ticks N] [--seed N]\n"
                   "    [--trace FILE] [--trace-json FILE] [--require-reference] [--require-static]\n"
                   "    [--check-data] [--dump 1,30,60 --out DIR] [--compare-frames DIR]\n"
+                  "    [--hd] [--textures DIR] [--sounds DIR] [--mix-audio] [--list-assets]\n"
                   "bb_headless --inspect-scenario FILE");
         return argc < 2 ? 1 : 0;
     }
@@ -60,6 +64,8 @@ int run(int argc, char** argv) {
     std::string scenarioPath, textPath, jsonPath, outDir, framesDir;
     int ticks = 0, seed = 0;
     bool overrideSeed = false, requireReference = false, requireStatic = false, checkData = false;
+    bb::EnhancementOptions options;
+    bool list = false, mix = false;
     std::vector<int> dumpTicks;
     for (int i = 2; i < argc; ++i) {
         const std::string arg = argv[i];
@@ -75,6 +81,14 @@ int run(int argc, char** argv) {
         else if (arg == "--require-reference") requireReference = true;
         else if (arg == "--require-static") requireStatic = true;
         else if (arg == "--check-data") checkData = true;
+        else if (arg == "--list-assets") list = true;
+        else if (arg == "--hd") options.hd = true;
+        else if (arg == "--mix-audio") mix = true;
+        else if (arg == "--sounds" || arg == "--textures") {
+            std::string unused, why;
+            if (!bb::playerArguments({arg,value()}, unused, options, why))
+                throw std::invalid_argument(why);
+        }
         else if (arg == "--seed") { seed = integer(value()); overrideSeed = true; }
         else if (arg == "--ticks") {
             ticks = integer(value());
@@ -93,9 +107,16 @@ int run(int argc, char** argv) {
         if (fs::exists(jsonPath) || (!textPath.empty() && fs::exists(textPath)))
             throw std::invalid_argument("Use fresh trace files for a frame comparison");
     }
-    if (checkData && (!scenarioPath.empty() || !textPath.empty() || !jsonPath.empty() || ticks ||
+    if (list && checkData) throw std::invalid_argument("Use --list-assets separately");
+    if ((list || checkData) && (!scenarioPath.empty() || !textPath.empty() || !jsonPath.empty() || ticks ||
                       overrideSeed || !dumpTicks.empty() || !outDir.empty()))
-        throw std::invalid_argument("--check-data cannot run a replay");
+        throw std::invalid_argument("Asset inspection cannot run a replay");
+    if (!options.textures.empty() || !options.sounds.empty()) {
+        for (const auto& path : {jsonPath,textPath})
+            if (!path.empty() && fs::exists(path))
+                throw std::invalid_argument("Use fresh trace files when loading a pack");
+    }
+    mix = mix || !options.sounds.empty();
 
     auto input = scenarioPath.empty() ? bb::Scenario{} : readScenario(scenarioPath);
     if (overrideSeed) input.seed = seed;
@@ -124,6 +145,11 @@ int run(int argc, char** argv) {
     for (const auto& warning : game.warnings) std::cerr << "Warning: " << warning << '\n';
     if (requireReference && !game.referenceData) throw std::runtime_error("Reference data required");
 
+    if (!bb::loadEnhancements(game, options, err)) throw std::runtime_error(err);
+    if (list) {
+        bb::listAssets(game,std::cout);
+        return 0;
+    }
     bb::DirectorEngine engine(&game);
     bb::registerStaticRecompiledScripts(engine);
     const auto coverage = engine.handlerCoverage();
@@ -132,6 +158,10 @@ int run(int argc, char** argv) {
               << " | registered=" << coverage.registered << '\n';
     if (requireStatic && !coverage.complete())
         throw std::runtime_error("Missing or mismatched static handlers for these game files");
+    if (options.hd || game.soundCount)
+        std::cout << "Display scale=" << engine.stage().displayScale(options.hd)
+                  << " textures=" << game.textureCount << " sounds=" << game.soundCount
+                  << " | trace and comparisons use the original stage\n";
     if (checkData) return 0;
 
     std::ofstream text, json;
@@ -145,7 +175,9 @@ int run(int argc, char** argv) {
     if (!outDir.empty()) fs::create_directories(outDir);
     std::cout << "Mode: " << bb::executionMode(engine) << " | seed=" << input.seed
               << " | ticks=" << input.ticks << " | events=" << input.events.size() << '\n';
-    engine.audio().setVirtualClock(true, 0.0);
+    engine.audio().setVirtualClock(!mix, 0.0);
+    std::array<int16_t,2*(bb::AudioMixer::kOutputRate/30)> samples{};
+    uint64_t mixHash=14695981039346656037ULL, nonzero=0;
     engine.setRandomSeed(input.seed);
     engine.startMovie();
     if (json.is_open()) bb::startTrace(json, engine, input);
@@ -169,6 +201,13 @@ int run(int argc, char** argv) {
             return a.timeMs < b.timeMs;
         });
         engine.runTick(clock, keys);
+        if (mix) {
+            engine.audio().mixStereoS16(samples.data(),int(samples.size()/2));
+            for (int16_t s : samples) {
+                mixHash = (mixHash ^ uint16_t(s))*1099511628211ULL;
+                nonzero += s!=0;
+            }
+        }
         if (!framesDir.empty()) comparison.check(framesDir, engine.stage(), tick);
         if (json.is_open() || text.is_open()) {
             bb::traceTick(json.is_open() ? &json : nullptr, text.is_open() ? &text : nullptr, engine);
@@ -178,7 +217,9 @@ int run(int argc, char** argv) {
             char name[64];
             std::snprintf(name, sizeof(name), "t%04d_f%04d.png", tick, engine.currentFrame());
             auto path = (fs::path(outDir) / name).string();
-            if (!engine.stage().savePng(path)) throw std::runtime_error("Cannot write " + path);
+            if ((options.hd || !options.sounds.empty()) && fs::exists(path))
+                throw std::invalid_argument("Use fresh frame paths for enhanced runs");
+            if (!engine.stage().savePng(path,options.hd)) throw std::runtime_error("Cannot write " + path);
             std::cout << "Saved " << path << '\n';
         }
     }
@@ -196,6 +237,8 @@ int run(int argc, char** argv) {
         std::cout << '\n';
         if (!comparison.matches()) return 1;
     }
+    if (mix) std::printf("Mixer: nonzero=%llu sampleHash=%016llx\n",
+                         static_cast<unsigned long long>(nonzero), static_cast<unsigned long long>(mixHash));
     std::printf("Done: tick=%d frame=%d rng=%d fbHash=%016llx\n",
                 input.ticks, engine.currentFrame(), engine.getRandomSeed(),
                 static_cast<unsigned long long>(bb::frameHash(engine)));

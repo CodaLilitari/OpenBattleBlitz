@@ -37,11 +37,26 @@ The loader reads palette resources from `Dirapi.dll` as data. It rejects missing
 | Use menus | Left click | Use the mouse |
 | Mute / unmute | F5 | |
 | Fullscreen | F11, also Alt+Enter on Windows | |
-| Sharp / smooth scaling on Windows | F2 | |
+| Sharp / smooth window scaling | F2 | |
+| Original / enhanced picture | F3 | |
+| Original / enhanced sound with a pack loaded | F4 | |
 
 Press **P** or **Start** to pause and resume. **Esc** or **Back** returns to selection. Use the mouse for menus. The game uses the first available supported controller and can switch to another when you unplug it. A keyboard and a controller can share a control. It stays pressed until both release it.
 
 Both players assign queued input to the corresponding 30 Hz tick after a short delay. Windows samples XInput on a separate thread while the game has focus. It requests a 4 ms interval for a connected pad. Linux reads SDL2 button and stick events. If the output device disappears, the game keeps sound timing running silently. Restart with an available output to hear it again.
+
+## Optional graphics and sound
+
+The player starts with the original picture and sound. Press **F3** to try a 2× edge filter on the whole frame. Press it again to return to the 600×400 stage. **F2** controls how the result fits your window.
+
+You can replace individual bitmaps with 2×, 3× or 4× PNGs and individual sounds with 44.1 kHz WAVs. Each pack is optional. Here's how to try the 20 new score and timer digits with Python 3.9 or later. Pick a new output directory outside the source tree.
+
+```bash
+python3 tools/make_hd_digits.py ../blitz-digits
+build/OpenBattleBlitz /path/to/ttbattleblitz.zip --textures ../blitz-digits
+```
+
+On Windows, use `py tools\make_hd_digits.py ..\blitz-digits` and `OpenBattleBlitz.exe ttbattleblitz.zip --textures ..\blitz-digits` from the extracted player directory. Add `--sounds DIR` to load your WAV pack. Use **F4** to switch sounds mid-fight. See the [pack guide](docs/enhancements.md) for file formats, controls and verification. The game archive stays unchanged.
 
 ## Build from source
 
@@ -81,7 +96,7 @@ The controlled recordings supply the clock and inputs and disable original-playe
 | Location | Purpose |
 |---|---|
 | `src/extract/` | ZIP and directory input, RIFX and Afterburner chunks, palettes, cast members, scores and scripts |
-| `src/runtime/` | Lingo values, VM and dispatch, score and sprite lifetimes, 600×400 software stage and eight-channel audio mixer |
+| `src/runtime/` | Lingo values, VM and dispatch, score and sprite lifetimes, 600×400 software stage, optional display layers and eight-channel audio mixer |
 | `src/recomp/` | Lingo-to-C++ code generation and game file identity check |
 | `src/platform/` | Win32 and SDL2 frontends, strict scenario parsing, deterministic headless playback and trace export |
 | `src/third_party/` | Image, audio and JSON readers. See `NOTICE` for versions, local changes and attribution |
