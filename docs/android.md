@@ -68,7 +68,7 @@ pkg=io.github.codalilitari.openbattleblitz
 adb shell am instrument -w "$pkg.smoke/$pkg.Smoke"
 ```
 
-Look for `OBB_SMOKE_OK`. This tests the actual first-run window, both switches, touch mapping, controller state, the packaged recipe and rejection of bad or missing data. The test captures only the app's own initial view. CI runs without any original data.
+Look for `OBB_SMOKE_OK`. This tests the actual first-run window, both switches, touch mapping, controller state, the packaged recipe and rejection of bad or missing data. The test captures only the app's own initial view. CI launches the same test APKs on clean Android 8 (API 26) and Android 14 (API 34) emulators without any original data. Both exercise setup lettering at 35 sizes. The older runtime also catches crashes when loading a glyph from a byte buffer with a nonzero position.
 
 For a private import and playback test, start from a clean test installation on a disposable emulator. Put your ZIP in the player’s external files directory as `local-test.zip`, then run the instrumented test with `-e localGame yes` before `-w`. It passes the chosen file directly to the result handler, checks the HD installation, captures the playing surface and settings, drives a local Versus fight, tests controller and Back actions, and relaunches in original mode. Keep the test installation and private game files off shared devices.
 

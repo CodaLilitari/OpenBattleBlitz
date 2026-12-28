@@ -23,11 +23,15 @@ final class SetupCaption extends ReplacementSpan {
         // A filtered source rectangle can read the next row of the atlas.
         // Give each letter an independent edge at fractional display scales.
         Bitmap[] letters=new Bitmap[count];
-        ByteBuffer pixels=ByteBuffer.wrap(ink);
+        // Android 8 can abort in copyPixelsFromBuffer when it releases
+        // a heap array at a nonzero buffer position. Each synchronous copy
+        // starts at the base of this reusable, single-glyph byte array.
+        byte[] cell=new byte[PITCH*HEIGHT];
         for (int i=0;i<count;i++) {
             Bitmap letter=Bitmap.createBitmap(PITCH,HEIGHT,Bitmap.Config.ALPHA_8);
             if (letter.getByteCount()!=PITCH*HEIGHT) return null;
-            letter.copyPixelsFromBuffer(pixels);
+            System.arraycopy(ink,i*cell.length,cell,0,cell.length);
+            letter.copyPixelsFromBuffer(ByteBuffer.wrap(cell));
             letters[i]=letter;
         }
         return letters;

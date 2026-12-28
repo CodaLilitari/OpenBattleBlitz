@@ -120,8 +120,15 @@ jobs:
           python3 -B tools/build_android.py "$RUNNER_TEMP/blitz" --smoke
           make -j2 -f android/native.mk OUT="$RUNNER_TEMP/blitz/ndk" ABI=x86_64 checks
           "$RUNNER_TEMP/blitz/ndk/obj/x86_64/mobile"
-      - name: Launch the first-run interface in a clean emulator
-        run: bash android/smoke.sh "$RUNNER_TEMP/blitz"
+      - name: Test first run on Android 8 (minimum SDK)
+        run: bash android/smoke.sh "$RUNNER_TEMP/blitz" 26
+      - name: Test first run on Android 14 (target SDK)
+        run: bash android/smoke.sh "$RUNNER_TEMP/blitz" 34
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-setup-minimum
+          path: ${{ runner.temp }}/blitz/setup-preview-26.png
+          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
           name: android-setup-preview
