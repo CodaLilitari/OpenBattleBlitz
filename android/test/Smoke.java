@@ -3,6 +3,9 @@ package io.github.codalilitari.openbattleblitz;
 import android.app.Activity;
 import android.app.Instrumentation;
 import android.content.Intent;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Paint;
 import android.os.Bundle;
 import android.os.SystemClock;
 import android.view.View;
@@ -21,6 +24,33 @@ public final class Smoke extends Instrumentation {
     private static void require(boolean good, String reason) {
         if (!good) throw new AssertionError(reason);
     }
+    // Below the fork of a Y the only ink should be its central stem.
+    // In the atlas the next glyph is Z with a full-width horizontal cap.
+    private static void checkLetterEdges() {
+        Bitmap frame=Bitmap.createBitmap(64,144,Bitmap.Config.ARGB_8888);
+        Canvas canvas=new Canvas(frame);
+        Paint brush=new Paint(Paint.ANTI_ALIAS_FLAG);
+        brush.setColor(0xffffffff);
+        SetupCaption caption=new SetupCaption();
+        for (int size=56;size<=90;size++) {
+            frame.eraseColor(0);
+            brush.setTextSize(size);
+            float center=96+(brush.ascent()+brush.descent())*.5f;
+            float width=size*.56f;
+            caption.draw(canvas,"Y",0,1,0,0,96,144,brush);
+            boolean stem=false;
+            for (int y=(int)(center+size*.21f);y<frame.getHeight();y++)
+                for (int x=0;x<frame.getWidth();x++) {
+                    int a=frame.getPixel(x,y)>>>24;
+                    if (a==0) continue;
+                    require(x>width*.21f && x<width*.79f,"adjacent glyph at size "+size);
+                    if (a>=192) stem=true;
+                }
+            require(stem,"missing setup glyph at size "+size);
+        }
+        frame.recycle();
+    }
+
     @Override public void onStart() {
         Bundle result = new Bundle();
         try {
@@ -70,6 +100,7 @@ public final class Smoke extends Instrumentation {
                 RuntimeBridge.close(handle);
                 throw new AssertionError("launched without data");
             } catch (IllegalStateException expected) { /* expected */ }
+            checkLetterEdges();
             Controls.main(new String[0]);
             if (privateGame) {
                 new LocalPlay(this,(BattleActivity)app).run(peerPort);

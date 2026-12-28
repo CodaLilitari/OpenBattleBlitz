@@ -3,7 +3,6 @@ package io.github.codalilitari.openbattleblitz;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Paint;
-import android.graphics.Rect;
 import android.graphics.RectF;
 import android.text.SpannableString;
 import android.text.Spanned;
@@ -14,20 +13,28 @@ import java.nio.ByteBuffer;
  * on the native control for accessibility, wrapping and text scaling. */
 final class SetupCaption extends ReplacementSpan {
     private static final int PITCH=32, HEIGHT=56;
-    private static final Bitmap sheet=load();
-    private final Rect src=new Rect();
+    private static final Bitmap[] glyphs=load();
     private final RectF dst=new RectF();
 
-    private static Bitmap load() {
-        Bitmap result=Bitmap.createBitmap(PITCH,HEIGHT*('Z'-' '+1),Bitmap.Config.ALPHA_8);
+    private static Bitmap[] load() {
         byte[] ink=RuntimeBridge.setupInk();
-        if (ink==null || result.getByteCount()!=ink.length) return null;
-        result.copyPixelsFromBuffer(ByteBuffer.wrap(ink));
-        return result;
+        int count='Z'-' '+1;
+        if (ink==null || ink.length!=PITCH*HEIGHT*count) return null;
+        // A filtered source rectangle can read the next row of the atlas.
+        // Give each letter an independent edge at fractional display scales.
+        Bitmap[] letters=new Bitmap[count];
+        ByteBuffer pixels=ByteBuffer.wrap(ink);
+        for (int i=0;i<count;i++) {
+            Bitmap letter=Bitmap.createBitmap(PITCH,HEIGHT,Bitmap.Config.ALPHA_8);
+            if (letter.getByteCount()!=PITCH*HEIGHT) return null;
+            letter.copyPixelsFromBuffer(pixels);
+            letters[i]=letter;
+        }
+        return letters;
     }
 
     static CharSequence style(String text) {
-        if (sheet==null) return text;
+        if (glyphs==null) return text;
         SpannableString shown=new SpannableString(text);
         for (int start=0; start<text.length();) {
             int end=text.indexOf(' ',start);
@@ -55,7 +62,7 @@ final class SetupCaption extends ReplacementSpan {
 
     @Override public void draw(Canvas canvas,CharSequence text,int start,int end,
                                float x,int top,int y,int bottom,Paint p) {
-        if (sheet==null) return;
+        if (glyphs==null) return;
         float h=p.getTextSize()*.93f, width=p.getTextSize()*.56f;
         float cy=y+(p.descent()+p.ascent())*.5f;
         boolean filter=p.isFilterBitmap();
@@ -65,11 +72,9 @@ final class SetupCaption extends ReplacementSpan {
             float step=advance(text.charAt(i))*p.getTextSize();
             float left=x+(step-width)*.5f;
             x+=step;
-            if (code<' ' || code>'Z') continue;
-            int v=(code-' ')*HEIGHT;
-            src.set(0,v,PITCH,v+HEIGHT);
+            if (code<=' ' || code>'Z') continue;
             dst.set(left,cy-.5f*h,left+width,cy+.5f*h);
-            canvas.drawBitmap(sheet,src,dst,p);
+            canvas.drawBitmap(glyphs[code-' '],null,dst,p);
         }
         p.setFilterBitmap(filter);
     }
