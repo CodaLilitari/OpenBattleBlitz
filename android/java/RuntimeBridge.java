@@ -16,6 +16,8 @@ final class RuntimeBridge {
     static native void input(long p,int kind,int x,int y,long time);
     static native int step(long p,long time);
     static native void draw(long p,Bitmap bitmap);
+    static native byte[] setupInk();
+    static native byte[] touchInk(long p);
     static native void panel(boolean right,Bitmap bitmap);
     static native void mix(long p,short[] samples);
     static native void updateText(long p,String status);

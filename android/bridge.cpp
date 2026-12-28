@@ -6,6 +6,7 @@
 #include <stdexcept>
 #include <string>
 #include "platform/mobile_player.hpp"
+#include "platform/pixel_font.hpp"
 
 #define BRIDGE(type,name) extern "C" JNIEXPORT type JNICALL Java_io_github_codalilitari_openbattleblitz_RuntimeBridge_##name
 namespace {
@@ -93,6 +94,38 @@ BRIDGE(void,draw)(JNIEnv* env,jclass,jlong id,jobject bitmap) {
         int scale=pixels.size()==600*400?1:2;
         copy(env,bitmap,pixels,600*scale,400*scale);
     } catch (const std::exception& e) { error(env,e); }
+}
+// Uninstalled first-run controls use the compact fallback alphabet.
+// One ALPHA_8 strip covers ASCII space through Z, with 3 px of tracking
+// either side. Layout and accessibility stay with the system controls.
+BRIDGE(jbyteArray,setupInk)(JNIEnv* env,jclass) {
+    try {
+        namespace font = bb::ui::narrow;
+        constexpr int pitch=32, height=56;
+        const font::Alphabet face(26,height);
+        std::vector<uint8_t> sheet(pitch*height*('Z'-' '+1));
+        for (size_t i=0;i<font::alphabet.size();++i) {
+            int code=font::alphabet[i]-' ';
+            if (code<0 || code>'Z'-' ') continue;
+            for (int y=0;y<height;++y) for (int x=0;x<face.pitch;++x) {
+                int a=face.cover[(i*height+y)*face.pitch+x];
+                sheet[(code*height+y)*pitch+x+3]=uint8_t((a*255+8)/16);
+            }
+        }
+        jsize n=static_cast<jsize>(sheet.size());
+        jbyteArray result=env->NewByteArray(n);
+        if (result) env->SetByteArrayRegion(result,0,n,reinterpret_cast<const jbyte*>(sheet.data()));
+        return result;
+    } catch (const std::exception& e) { error(env,e); return nullptr; }
+}
+BRIDGE(jbyteArray,touchInk)(JNIEnv* env,jclass,jlong id) {
+    try {
+        auto alpha=player(id).touchInk();
+        jsize n=static_cast<jsize>(alpha.size());
+        jbyteArray result=env->NewByteArray(n);
+        if (result) env->SetByteArrayRegion(result,0,n,reinterpret_cast<const jbyte*>(alpha.data()));
+        return result;
+    } catch (const std::exception& e) { error(env,e); return nullptr; }
 }
 BRIDGE(void,panel)(JNIEnv* env,jclass,jboolean right,jobject bitmap) {
     try { copy(env,bitmap,bb::PlayerUi::panel(right),bb::PlayerUi::PanelWidth,bb::PlayerUi::PanelHeight); }

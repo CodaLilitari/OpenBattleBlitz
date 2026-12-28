@@ -1,4 +1,5 @@
 #include "art.hpp"
+#include "../platform/pixel_font.hpp"
 
 #include <algorithm>
 #include <array>
@@ -14,6 +15,40 @@ Color gradient(Color a, Color b, int i, int n) {
         result |= ((x * (n-i) + y * i) / n) << shift;
     }
     return result;
+}
+
+// Before import there is no movie to sample. Use the player's compact
+// display alphabet for the chrome, leaving instructions and paths in
+// native text. The same bounds and accessible labels drive both backends.
+void caption(Canvas& c, Box box, std::string_view text, Color ink, Color bg,
+             int height=19, bool center=true, int tracking=3) {
+    namespace face = bb::ui::narrow;
+    static const face::Alphabet small(7,15), normal(9,19), titleFace(10,22);
+    const auto& font = height==15 ? small : height==22 ? titleFace : normal;
+    const int advance = font.pitch+tracking;
+    auto trim = [&](char ch) {
+        if (ch==' ') return advance/2;
+        return ch=='I' || ch=='i' || ch=='.' ? 4 : 0;
+    };
+    int width = -tracking;
+    for (char ch : text) width += advance-trim(ch);
+    int left = box.x+(center ? (box.w-width)/2 : 0);
+    const int top = box.y+(box.h-font.height)/2;
+    std::array<Color,17> shades{};
+    for (int i=1; i<=16; ++i) shades[i]=gradient(bg,ink,i,16);
+    for (char ch : text) {
+        int inset=trim(ch)/2;
+        auto index=face::alphabet.find(ch>='a' && ch<='z' ? char(ch-'a'+'A') : ch);
+        if (index!=std::string_view::npos) for (int y=0; y<font.height; ++y) {
+            auto row=&font.cover[(index*font.height+y)*font.pitch];
+            for (int x=0,next; x<font.pitch; x=next) {
+                next=x+1;
+                while (next<font.pitch && row[next]==row[x]) ++next;
+                if (row[x]) c.rect(left+x-inset,top+y,next-x,1,shades[row[x]]);
+            }
+        }
+        left+=advance-trim(ch);
+    }
 }
 
 void star(Canvas& c, int x, int y, int r) {
@@ -125,7 +160,7 @@ void skyline(Canvas& c) {
     title(c,2,4,0x34789b,0xe66042);
     title(c,0,0,white,gold);
     c.poly(mint, {{58,22},{149,22},{142,48},{51,48}});
-    c.text({54,20,92,29},"O P E N",17,night,true,true);
+    caption(c,{54,22,92,26},"OPEN",night,mint,19,true,8);
     for (int i = 0; i < 3; ++i) {
         int x = 156+i*11;
         c.poly(mint, {{x,22},{x+6,22},{x-1,48},{x-7,48}});
@@ -134,8 +169,8 @@ void skyline(Canvas& c) {
 
 void section(Canvas& c, int y, const char* number, const std::string& heading) {
     c.poly(0x194357, {{39,y},{72,y},{67,y+24},{34,y+24}});
-    c.text({35,y-1,36,25},number,14,mint,true,true);
-    c.text({83,y-3,200,30},heading,21,white,true);
+    caption(c,{35,y,36,24},number,mint,0x194357,15);
+    caption(c,{83,y-3,200,30},heading,white,night,22,false);
 }
 
 void screenIcon(Canvas& c, int x, int y, Color color) {
@@ -209,11 +244,12 @@ void button(Canvas& c, Control id, const State& state, bool hot, bool focused, b
         bool picture = id == Picture, on = picture ? state.options.picture : state.options.sound;
         Color accent = picture ? mint : 0xc5a5ff;
         Color background = picture ? 0x11353f : 0x292446;
-        c.rect(x,y,w,h,(on || down) ? background : hot ? 0x223551 : 0x17253e);
+        Color bg = (on || down) ? background : hot ? 0x223551 : 0x17253e;
+        c.rect(x,y,w,h,bg);
         border(c,box,(on || hot) ? accent : 0x2d4262);
         if (picture) screenIcon(c,x+19,y+25,accent);
         else soundIcon(c,x+19,y+25,accent);
-        c.text({x+70,y+14,w-138,27},labels[id],19,white,true);
+        caption(c,{x+70,y+14,w-138,27},labels[id],white,bg,19,false);
         c.text({x+70,y+42,w-80,27},picture ? "Ink 2x + 20 scoreboard digits" :
                "135 sounds at 44.1 kHz",15,muted);
         int a = x+w-63, b = y+17;
@@ -225,13 +261,14 @@ void button(Canvas& c, Control id, const State& state, bool hot, bool focused, b
     } else if (id == Play) {
         Color bg = busy ? 0x7f849a : down ? 0xffab37 : hot ? 0xffe982 : gold;
         c.poly(bg,{{x+10,y},{x+w,y},{x+w-10,y+h},{x,y+h}});
-        c.text({x+8,y,w-40,h},label(id,state),20,night,true,true);
+        caption(c,{x+12,y,w-54,h},label(id,state),night,bg,22, true,2);
         c.poly(night,{{x+w-43,y+17},{x+w-29,y+26},{x+w-43,y+35}});
     } else {
         bool browse = id == Browse;
-        if (hot || down || browse) c.rect(x,y,w,h,hot || down ? 0x2c4961 : 0x1a354b);
+        Color bg = hot || down ? 0x2c4961 : browse ? 0x1a354b : night;
+        c.rect(x,y,w,h,bg);
         border(c,box,browse ? mint : 0x405372);
-        c.text(box,labels[id],17,browse ? mint : white,true,true);
+        caption(c,box,labels[id],browse ? mint : white,bg);
     }
     if (focused && (!busy || id == Cancel)) border(c,{x+4,y+4,w-8,h-8},id == Play ? night : white);
 }

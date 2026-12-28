@@ -4,7 +4,7 @@
 #endif
 #include "player_ui.hpp"
 #include "version.hpp"
-#include "pixel_font.hpp"
+#include "movie_type.hpp"
 #include <chrono>
 #include <fstream>
 
@@ -115,6 +115,7 @@ bool PlayerPreferences::save(const std::filesystem::path& root) const {
 
 void PlayerUi::configure(const std::filesystem::path& settings, DirectorEngine& engine, bool picture) {
     audio.route(engine.audio());
+    type_=ui::movieType(engine.game());
     root=settings;
     prefs=PlayerPreferences::read(settings);
     hd=picture;
@@ -198,7 +199,7 @@ void PlayerUi::enterVersus(DirectorEngine& engine) {
     active_=false;
     focus_=0;
     titlePressed_=false;
-    hub_=std::make_unique<versus::Hub>(engine.game(),mobile);
+    hub_=std::make_unique<versus::Hub>(engine.game(),mobile,type_);
 }
 
 void PlayerUi::soundFocus(DirectorEngine& engine,bool active) {
@@ -304,14 +305,14 @@ std::vector<uint32_t> skyline(bool right) {
     std::vector<uint32_t> image(w*h);
     Canvas c{image,w,h,1};
     for (int y=0;y<h;++y) {
-        c.box(0,y,w,1,0xff09182bu+0x00011610u*(y/68));
+        c.box(0,y,w,1,0xff0c0e15u+0x000c0c03u*(y/68));
         int start=(right?y:-y)/2;
-        if (y%5==0) for (int x=start%6;x<w;x+=6) c.box(x,y,1,1,0xff275776);
+        if (y%5==0) for (int x=start%6;x<w;x+=6) c.box(x,y,1,1,0xff3d421e);
     }
     for (int y=0;y<56;++y) {
         int x=y<28?39+(28-y)/2:52-(y-28)/2;
         int width=y<28?y/2+6:(56-y)/2+2;
-        c.box(x-width/2,54+y,width,1,mint);
+        c.box(x-width/2,54+y,width,1,right?0xffcf354a:mint);
     }
     // Receding silhouettes and a different skyline on each side of the stage.
     for (int layer=0;layer<3;++layer) {
@@ -319,20 +320,37 @@ std::vector<uint32_t> skyline(bool right) {
         for (int x=-4;x<w;x+=step) {
             int id=(x+13)*(right?73:37)+layer*31;
             int roof=150+65*layer+id%83;
-            uint32_t color=layer==0?0xff193954:layer==1?0xff102741:navy;
+            uint32_t color=layer==0?0xff25291c:layer==1?0xff101414:navy;
             c.box(x+3,roof-7,step/3,7,color);
             if (id%3==1) c.box(x+5,roof-27,1,20,color);
             c.box(x,roof,step-1,h-roof,color);
             for (int u=x+2;u<x+step-3;u+=5) for (int y=roof+6;y<h;y+=9) {
                 int n=(u*67+y*89+id)%19;
-                if (n<10) c.box(u,y,2,3,n==1?0xffa59352:0xff2f647b);
+                if (n<10) c.box(u,y,2,3,n==1?0xffbfaa45:0xff4c5226);
             }
         }
     }
-    c.box(right?0:w-1,0,1,h,0xff28617b);
+    c.box(right?0:w-1,0,1,h,0xff3f5004);
     return image;
 }
 } // namespace
+
+std::vector<uint8_t> PlayerUi::touchInk() const {
+    constexpr std::string_view keys="ZXCP12I";
+    // Four-byte aligned rows for Bitmap.Config.ALPHA_8. Each mask fits
+    // the same 28 x 56 rectangle regardless of viewport and game scale.
+    const auto& font=ui::narrow::bank(3,2);
+    const auto& rows=type_ ? type_->pages[ui::narrow::Book::page(3,2)] : font.cover;
+    std::vector<uint8_t> alpha(keys.size()*28*56);
+    for (size_t i=0;i<keys.size();++i) {
+        size_t glyph=ui::narrow::alphabet.find(keys[i]);
+        for (int y=0;y<56;++y) for (int x=0;x<26;++x) {
+            size_t src=(glyph*font.height+y*font.height/56)*font.pitch+x*font.pitch/26;
+            alpha[(i*56+y)*28+x+1]=uint8_t((rows[src]*255+8)/16);
+        }
+    }
+    return alpha;
+}
 
 const std::vector<uint32_t>& PlayerUi::panel(bool right) {
     static const auto left=skyline(false), other=skyline(true);
@@ -346,7 +364,7 @@ const std::vector<uint32_t>& PlayerUi::pixels(const DirectorEngine& engine,bool 
     const bool showTitle=!active_ && title(engine);
     if (!active_ && !focus_ && !showTitle) return source;
     surface_=source;
-    Canvas c{surface_,stage.width(),stage.height(),stage.displayScale(enhanced)};
+    Canvas c{surface_,stage.width(),stage.height(),stage.displayScale(enhanced),type_.get()};
     if (active_) {
         for (auto& p:surface_) p=0xff000000u | ((p&0x00fcfcfcu)>>2);
         c.box(91,20,426,366,navy);
@@ -369,11 +387,11 @@ const std::vector<uint32_t>& PlayerUi::pixels(const DirectorEngine& engine,bool 
         for (int i=0;i<rowCount;++i) {
             int y=firstRow+step*i;
             bool selected=i==row_;
-            c.box(94,y,412,step-2,selected?honey:i%2?0xff102435:0xff112b40);
+            c.box(94,y,412,step-2,selected?honey:i%2?0xff151806:0xff202609);
             c.box(94,y,4,step-2,selected?ice:steel);
-            c.text(111,y+5,labels[i],selected?navy:ice);
+            c.text(111,y+4,labels[i],selected?navy:ice);
             auto value=values[i].substr(0,17);
-            c.text(490-int(value.size())*12,y+5,value,selected?navy:mint);
+            c.text(490-int(value.size())*12,y+4,value,selected?navy:mint);
         }
         c.text(108,362,mobile?"TAP TO CHANGE   /   BACK TO RESUME":"ARROWS OR PAD   /   ENTER OR A   /   ESC TO RESUME",ice,1);
     } else if (clickable(engine,focus_)) {
@@ -389,12 +407,10 @@ const std::vector<uint32_t>& PlayerUi::pixels(const DirectorEngine& engine,bool 
     }
     if (showTitle) {
         bb::versus::Ink pen(surface_.data(),c.width*c.scale,c.height*c.scale,c.scale);
-        pen.poly(honey,{{444,369},{592,369},{581,397},{433,397}});
-        pen.poly(navy,{{438,365},{588,365},{577,394},{427,394}});
-        pen.poly(mint,{{440,367},{585,367},{575,392},{430,392}});
-        pen.poly(navy,{{539,367},{585,367},{575,392},{529,392}});
-        c.text(448,373,"VERSUS",navy);
-        c.text(545,373,mobile?">":"F8",honey);
+        pen.poly(steel,{{430,367},{588,367},{576,399},{442,399}});
+        pen.poly(0,{{433,369},{585,369},{575,397},{443,397}});
+        c.text(mobile?462:451,376,"VERSUS",mint);
+        c.text(mobile?550:544,376,mobile?">":"F8",honey);
     }
     return surface_;
 }

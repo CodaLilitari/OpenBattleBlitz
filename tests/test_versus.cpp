@@ -1,6 +1,7 @@
 // Exercises the live movie and independent controls. Supply your installation or ZIP.
 #include "platform/versus_fight.hpp"
 #include "platform/pixel_font.hpp"
+#include "test_versus_art.hpp"
 #include "extract/zip_reader.hpp"
 #include <algorithm>
 #include <array>
@@ -107,6 +108,8 @@ int main(int argc, char** argv) {
         }
         --argc;
     }
+    if (argc==3 && std::string_view(argv[2])=="--art")
+        return art_test::check(game) ? 0 : 9;
     if (argc >= 3 && std::string_view(argv[2])=="--matches") {
         if (argc > 4) return 2;
         int first = argc == 4 ? fighterNumber(argv[3]) : 1;
@@ -180,6 +183,7 @@ int main(int argc, char** argv) {
         return 0;
     }
     if (argc != 2) return 2;
+    if (!art_test::check(game)) return 9;
     // At long range the solo camera follows P1. Two humans must be able to
     // see both fighters, including after knockback or retreat on either side.
     {
@@ -327,18 +331,36 @@ int main(int argc, char** argv) {
             name.locH==300 && name.locV==200) {
             // Original script uses the arena's faction label. Verify that
             // the actual rendered banner instead identifies the winner.
-            std::vector<uint32_t> letters(304*32);
-            bb::ui::Canvas canvas{letters,304,32,1};
-            canvas.text(22,5,"P2",bb::ui::navy,3);
-            canvas.text(141,5,"RAVEN",bb::ui::ice,3);
-            auto& image=f.stage().framebuffer();
-            for (int y=0;y<32;++y) for (int x=0;x<304;++x) {
-                auto want=letters[y*304+x];
-                if (want && (image[(162+y)*600+148+x]&0xffffff)!=(want&0xffffff)) {
-                    std::cerr<<"Incorrect P2 Raven round banner at tick "<<f.state().tick<<"\n";
+            auto title=game.findMemberByName("txt_win_raven",6);
+            assert(title && title->bitmap && title->height==20);
+            const auto& gold=*title->bitmap;
+            int left=300-(44+gold.width)/2;
+            const auto& image=f.stage().framebuffer();
+            int ink=0;
+            for(int y=0;y<gold.height;++y) for(int x=0;x<gold.width;++x) {
+                uint32_t want=gold.pixels[y*gold.width+x]&0xffffffu;
+                if(want==gold.keyColorRGB) continue;
+                ++ink;
+                if((image[(172+y)*600+left+44+x]&0xffffffu)!=want) {
+                    std::cerr<<"Wrong victory name at tick "<<f.state().tick<<"\n";
                     return 9;
                 }
             }
+            assert(ink>400);
+            // Check the P2 stamp independently. The edges of letters
+            // are sampled against the red backing, not a transparent page.
+            std::vector<uint32_t> tag(44*28,0xfffd465au);
+            bb::ui::Canvas stamp{tag,44,28,1};
+            stamp.text(11,7,"P2",bb::ui::navy);
+            int strokes=0;
+            for(int y=4;y<24;++y) for(int x=11;x<32;++x) {
+                strokes+=tag[y*44+x]==bb::ui::navy;
+                if(image[(168+y)*600+left+x]!=tag[y*44+x]) {
+                    std::cerr<<"Wrong winner seat at tick "<<f.state().tick<<"\n";
+                    return 9;
+                }
+            }
+            assert(strokes>75);
             sawBanner=true;
         }
     }

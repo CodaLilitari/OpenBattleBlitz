@@ -132,10 +132,19 @@ Fight::Fight(const GameData& installed, MatchConfig config)
             if (c.channel==ch.spriteNum)
                 return wardrobe_.costume(ch,c.id,i && config_.p1==config_.p2);
         }
+        // The movie names P2 after the arena and shows a solo score and
+        // summons. Replace only those presentation fields. Life bars, clock,
+        // round notches and their animations still come from the movie.
+        if (ch.member->castLib==3) {
+            const auto& key=ch.member->lowerName;
+            if (key.starts_with("hud_name_") || key.starts_with("hud_portrait_") ||
+                key.starts_with("hud_score_number_") || key.starts_with("hud_summon_portrait_"))
+                return wardrobe_.hideSoloLabel();
+        }
         // The original victory title is selected by faction and arena.
         // A Versus win belongs to the seat that just earned the point.
         if (roundWinner_>=0 && ch.member->castLib==6 && ch.member->lowerName.starts_with("txt_win_"))
-            return wardrobe_.winner(state_.side[roundWinner_].id,roundWinner_,config_.cpu);
+            return wardrobe_.winner(game_,state_.side[roundWinner_].id,roundWinner_,config_.cpu);
         // Shared effects do not carry a reliable owner on mixed-base
         // mirrors. Leave them alone when the other seat uses that rig.
         if (ch.spriteNum>=65 && ch.member->castLib>=14) {

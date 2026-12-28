@@ -6,7 +6,8 @@ import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.PixelFormat;
 import android.graphics.Rect;
-import android.graphics.Typeface;
+import android.graphics.RectF;
+import java.nio.ByteBuffer;
 import android.os.SystemClock;
 import android.hardware.input.InputManager;
 import android.view.InputDevice;
@@ -25,6 +26,10 @@ final class GameSurface extends SurfaceView implements SurfaceHolder.Callback, I
     private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Bitmap[] stage={bitmap(600,400),bitmap(1200,800)};
     private final Bitmap[] margins={bitmap(96,400),bitmap(96,400)};
+    private static final String TOUCH_KEYS="ZXCP12I";
+    private final Bitmap ink=Bitmap.createBitmap(28,56*TOUCH_KEYS.length(),Bitmap.Config.ALPHA_8);
+    private final Rect source=new Rect();
+    private final RectF target=new RectF();
     private final InputMap.Devices pads=new InputMap.Devices();
     private final InputManager devices;
     private volatile int state;
@@ -44,6 +49,7 @@ final class GameSurface extends SurfaceView implements SurfaceHolder.Callback, I
         devices=host.getSystemService(InputManager.class);
         RuntimeBridge.panel(false,margins[0]);
         RuntimeBridge.panel(true,margins[1]);
+        ink.copyPixelsFromBuffer(ByteBuffer.wrap(RuntimeBridge.touchInk(player)));
         setKeepScreenOn(true);
         setFocusableInTouchMode(true);
         // Older SurfaceView defaults can quantize the composed frame to RGB565.
@@ -147,8 +153,7 @@ final class GameSurface extends SurfaceView implements SurfaceHolder.Callback, I
             c.drawBitmap(margins[1],null,new Rect(m.left+m.width,m.top,w,m.top+m.height),paint);
         }
         c.drawBitmap(frame,null,new Rect(m.left,m.top,m.left+m.width,m.top+m.height),paint);
-        paint.setTypeface(Typeface.DEFAULT_BOLD);
-        paint.setTextAlign(Paint.Align.CENTER);
+        paint.setFilterBitmap(true);
         if ((flags&MENU)==0) {
             if ((flags&TOUCH)!=0 && (flags&FIGHT)!=0) {
                 button(c,m.pauseX,m.topY,.83f*m.r,"II",64);
@@ -160,9 +165,8 @@ final class GameSurface extends SurfaceView implements SurfaceHolder.Callback, I
                         button(c,p.z,p.y,p.r,"Z",16<<shift);
                         button(c,p.x,p.y,p.r,"X",32<<shift);
                         button(c,p.c,p.cy,p.r,"C",512<<shift);
-                        paint.setColor(i==0?0xff4ce8dc:0xffff5369);
-                        paint.setTextSize(.80f*p.r);
-                        c.drawText(i==0?"P1":"P2",p.left,p.y+.28f*p.r,paint);
+                        paint.setColor(i==0?0xffe6f249:0xffff4856);
+                        letters(c,p.left,p.y,.76f*p.r,i==0?"P1":"P2");
                     }
                 } else {
                     directions(c,m.dpadX,m.padY,m.r,0);
@@ -180,18 +184,36 @@ final class GameSurface extends SurfaceView implements SurfaceHolder.Callback, I
         button(c,x,y+r,.88f*r,"v",4<<shift);
         button(c,x,y-r,.88f*r,"^",8<<shift);
     }
+    private void letters(Canvas c,float x,float y,float h,String text) {
+        float advance=.59f*h;
+        x-=(text.length()-1)*advance/2;
+        for (int j=0;j<text.length();++j,x+=advance) {
+            int top=56*TOUCH_KEYS.indexOf(text.charAt(j));
+            source.set(0,top,28,top+56);
+            target.set(x-.25f*h,y-.5f*h,x+.25f*h,y+.5f*h);
+            c.drawBitmap(ink,source,target,paint);
+        }
+    }
     private void button(Canvas c,float x,float y,float r,String label,int bit) {
         boolean pressed=(lastMask&bit)!=0;
         paint.setStyle(Paint.Style.FILL);
-        paint.setColor(pressed?0xffffce45:0x93081729);
+        paint.setColor(pressed?0xfffbff67:0x9c0c1005);
         c.drawCircle(x,y,r,paint);
-        paint.setColor(pressed?0xff081729:0xdff7ffff);
+        paint.setColor(pressed?0xff040503:0xe5f6fae0);
         paint.setStyle(Paint.Style.STROKE);
         paint.setStrokeWidth(r*.065f);
         c.drawCircle(x,y,r,paint);
         paint.setStyle(Paint.Style.FILL);
-        paint.setTextSize(r);
-        c.drawText(label,x,y-(paint.ascent()+paint.descent())/2,paint);
+        if (label.equals("...")) {
+            for (int i=-1;i<=1;++i) c.drawCircle(x+i*r*.4f,y,.102f*r,paint);
+        } else if (label.equals("<") || label.equals(">") || label.equals("v") || label.equals("^")) {
+            int dx=label.equals("<")?-1:label.equals(">")?1:0;
+            int dy=label.equals("^")?-1:label.equals("v")?1:0;
+            paint.setStrokeWidth(.15f*r);
+            for (int sign=-1;sign<=1;sign+=2)
+                c.drawLine(x+(.26f*dx)*r,y+(.26f*dy)*r,
+                           x+(-.17f*dx+sign*.33f*dy)*r,y+(-.17f*dy+sign*.33f*dx)*r,paint);
+        } else letters(c,x,y,r,label);
     }
 
     private void event(int kind,int a,int b,long time) {

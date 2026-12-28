@@ -67,7 +67,7 @@ def inspect(apk, release):
             loads=[off+i*stride for i in range(count) if struct.unpack_from("<I",elf,off+i*stride)[0]==1]
             check(loads and all(struct.unpack_from("<Q",elf,h+48)[0]>=16384 for h in loads),abi+" page size")
             methods=re.findall(rb"Java_io_github_codalilitari_openbattleblitz_RuntimeBridge_(\w+)\x00",elf)
-            check(set(methods)==set(b"installed install open close focus input step draw panel mix updateText automatic".split()),
+            check(set(methods)==set(b"installed install open close focus input step draw setupInk touchInk panel mix updateText automatic".split()),
                   abi+" JNI method list")
     print(info.splitlines()[0])
     print("APK verified, both ABIs, 16 KB alignment, signer SHA-256",cert)

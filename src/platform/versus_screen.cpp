@@ -1,5 +1,6 @@
 #include "versus_hub.hpp"
 #include "pixel_font.hpp"
+#include "versus_lettering.hpp"
 #include <string_view>
 
 namespace bb::versus {
@@ -7,7 +8,8 @@ namespace {
 using namespace bb::ui;
 using std::string_view;
 using std::to_string;
-constexpr Color rose=0xffff5369,shadow=0xff050918,blue=0xff152942,slate=0xff294967,grey=0xff9bbad3;
+constexpr Color rose=0xffed3048,shadow=0xff000000,olive=0xff171c09,slate=0xff444f11,grey=0xffc2c898;
+constexpr Color rim=0xff334a03,grass=0xff858e01,white=0xfffdfdfc;
 constexpr Color sideColor[2]{mint,rose};
 constexpr Color solid(Color c) { return c|0xff000000; }
 std::string seat(int i,bool cpu) { return i?(cpu?"CPU":"P2"):"P1"; }
@@ -18,17 +20,17 @@ struct Rect {
     int cx() const { return x+w/2; }
     int cy() const { return y+h/2; }
 };
-constexpr Rect backButton{12,9,80,29};
+constexpr Rect backButton{12,9,80,29}, pickBack{130,65,86,27};
 constexpr Rect go{150,347,300,36};
 Rect mode(int i) { return {23+(i%2)*280,105+(i/2)*65,272,56}; }
-Rect banner(int i) { return {22+i*287,49,269,54}; }
-Rect card(int i) { return {22+(i%7)*80,111+(i/7)*71,76,65}; }
-Rect arena(int i) { return {22+i*112,260,108,55}; }
-Rect lock(int i) { return {22+i*281,325,275,38}; }
+Rect banner(int i) { return {i*330,2,270,60}; }
+Rect model(int i) { return {i?475:3,65,122,185}; }
+Rect card(int i) { return {13+(i%7)*82,260+(i/7)*59,81,57}; }
+Rect arena(int i) { return {128+i*69,133,68,48}; }
+Rect lock(int i) { return {134+i*170,198,162,41}; }
 Rect option(int i,int n) { return {146,191+(3-n)*14+i*43,308,36}; }
 Rect field(int i) { return {36,50+i*36,528,31}; }
 Rect padKey(int i) { return {36+i%10*53,199+i/10*33,50,29}; }
-std::string two(int n) { return (n<10?"0":"")+to_string(std::clamp(n,0,99)); }
 std::string who(const Room& r) {
     return r.online()?"ONLINE / YOU ARE "+seat(r.seat(),false):r.config().cpu?"CPU DUEL":"LOCAL / 2 PLAYERS";
 }
@@ -38,8 +40,12 @@ std::string who(const Room& r) {
 struct Sheet:Canvas {
     Ink pen;
     const GameData& game;
-    Sheet(std::vector<Color>& data,int n,const GameData& g):
-        Canvas{data,600,400,n},pen(data.data(),600*n,400*n,n),game(g) {}
+    Wardrobe& picker;
+    std::array<std::vector<Color>,FighterCount+1>& names;
+    Sheet(std::vector<Color>& data,int n,const GameData& g,Wardrobe& collection,
+          std::array<std::vector<Color>,FighterCount+1>& plates,const narrow::Book* type):
+        Canvas{data,600,400,n,type},pen(data.data(),600*n,400*n,n),game(g),
+        picker(collection),names(plates) {}
     void center(int x,int y,string_view s,Color c,int z=2) {
         text(x-(int(s.size())*6-1)*z/2,y,s,c,z);
     }
@@ -52,36 +58,31 @@ struct Sheet:Canvas {
         pen.poly(c,{{x+k,y},{x+w,y},{x+w-k,y+h},{x,y+h}});
     }
     void button(Rect r,string_view label,bool focus=false,Color c=honey,int z=2) {
-        slash({r.x+3,r.y+4,r.w,r.h},shadow);
-        slash(r,focus?c:slate);
-        slash({r.x+2,r.y+2,r.w-4,r.h-4},focus?c:blue);
-        center(r.cx(),r.cy()-7*z/2,label,focus?shadow:ice,z);
+        auto plate=[&](Rect q,Color col) {
+            double x=q.x,y=q.y,w=q.w,h=q.h,k=std::min(13.,.37*h);
+            pen.poly(col,{{x,y},{x+w,y},{x+w-k,y+h},{x+k,y+h}});
+        };
+        plate({r.x+1,r.y+2,r.w,r.h},shadow);
+        plate(r,focus?c:rim);
+        plate({r.x+3,r.y+2,r.w-6,r.h-4},focus?solid(tint(c,shadow,206)):shadow);
+        center(r.cx(),r.cy()-7*z/2,label,focus?(c==0xffce001e?0xffff4753:honey):mint,z);
     }
     void background() {
-        for (int y=0;y<400;++y)
-            box(0,y,600,1,solid(tint(0x162a50,0x061126,y*256/400)));
-        pen.poly(0x19385c,{{0,0},{352,0},{210,400},{0,400}});
-        pen.poly(0x133452,{{0,0},{252,0},{75,400},{0,400}});
-        pen.poly(0x132341,{{355,0},{600,0},{600,400},{230,400}});
-        for (int i=0;i<10;++i) {
-            double a=40.+i*61;
-            pen.poly(i%2?0x102945:0x1d3858,{{a,0},{a+19,0},{210,400}});
+        fill({0,0,600,400},shadow);
+        // Flat ink with an uneven edge like the selection strip in the movie.
+        for (int x=0;x<600;++x) {
+            int y=91+((x/7*37)%5)+(x*17%4);
+            box(x,y,1,210-(x/13)%6,0xff20201e);
         }
-        for (int y=3;y<400;y+=7)
-            for (int x=(y/7%2)*4;x<600;x+=8)
-                if (x<120-y/5 || x>550-y/6) box(x,y,y%3?2:1,2,x>300?0xff2b4265:0xff285479);
-        for (int i=0;i<33;++i) {
-            int x=19*i-3, h=34+(i*73)%65;
-            box(x,400-h,20,h,blue);
-            box(x+2,395-h,12,6,blue);
-            if (i%3==0) box(x+10,383-h,1,18,blue);
-            for (int j=x+3;j<x+17;j+=5)
-                for (int y=406-h;y<396;y+=8) if ((y+j*i)%5==1) box(j,y,2,3,steel);
+        for(int i=0;i<2;++i) {
+            auto face=picker.closeup(i?Slade:RedX,false);
+            sample(face,{i?238:-83,83,445,226},i,[&](int,int,Color c,Color& dst) {
+                if(dst!=shadow) {
+                    int level=29+int((c>>8)&255)/9;
+                    dst=solid(level*0x010101);
+                }
+            });
         }
-        box(0,371,600,29,shadow);
-        box(0,371,600,1,slate);
-        box(0,0,300,3,mint);
-        box(300,0,300,3,rose);
     }
     void header(string_view title,string_view badge={}) {
         button(backButton,"< BACK",false,honey,1);
@@ -110,34 +111,133 @@ struct Sheet:Canvas {
         }
         center(300,80,"FIRST TO TWO   /   14 FIGHTERS   /   5 ARENAS",ice,1);
     }
-    void photo(Rect r,int id,bool reverse=false,bool alt=false) {
-        auto accent=roster[id].accent;
-        auto data=game.findMemberByName(std::string("hud_portrait_")+roster[id].script,3);
-        const int w=r.w*scale,h=r.h*scale;
-        const auto b=data?data->bitmap:nullptr;
-        const bool hd=b && scale>1 && b->texture;
-        const int sw=b?(hd?b->texture->width:b->width):0,sh=b?(hd?b->texture->height:b->height):0;
-        std::vector<Color> scratch;
-        if (id>OriginalCount) {
-            scratch.resize(w*h);
-            Ink tile(scratch.data(),w,h,scale);
-            tile.poly(tint(accent,shadow,135),{{0.,0.},{r.w*.93,0.},{r.w*.65,double(r.h)},{0.,double(r.h)}});
-            tile.poly(accent,{{0.,r.h*.76},{r.w*.56,0.},{r.w*.84,0.},{r.w*.05,double(r.h)}});
-            portrait(tile,id,alt,{r.w*.49,r.h*.50},r.h/24.);
-        }
-        for (int y=0;y<h;++y) for (int j=0;j<w;++j) {
-            int x=reverse?w-1-j:j;
-            Color col=solid(tint(accent,shadow,198));
-            if (!scratch.empty()) {
-                if (Color ink=scratch[y*w+x]) col=ink;
-            } else if (sw>0 && sh>0) {
-                auto& p=hd?b->texture->pixels:b->pixels;
-                size_t ix=size_t(y*sh/h)*sw+x*sw/w;
-                if (ix<p.size() && (p[ix]>>24)>122 && (p[ix]&0xffffffu)!=b->keyColorRGB)
-                    col=solid(p[ix]);
+    // The movie uses matte ink: white inside a mask or an eye is
+    // opaque. Only the connected exterior of a native bitmap drops out.
+    template<class Paint>
+    void sample(const std::shared_ptr<MemberData>& data,Rect r,bool reverse,Paint paint) {
+        if (!data || !data->bitmap || r.w<=0 || r.h<=0) return;
+        const auto& b=*data->bitmap;
+        int w=r.w*scale,h=r.h*scale;
+        if (b.width<=0||b.height<=0||b.pixels.size()<size_t(b.width)*b.height) return;
+        const bool custom=data->castLib<0;
+        const auto* matte=custom?nullptr:&b.getMatteMask();
+        const auto* hd=scale>1&&b.texture?b.texture.get():nullptr;
+        const auto& src=hd?hd->pixels:b.pixels;
+        int sw=hd?hd->width:b.width,sh=hd?hd->height:b.height;
+        if (sw<=0 || sh<=0 || src.size()<size_t(sw)*sh) return;
+        for (int y=0;y<h;++y) {
+            int dy=r.y*scale+y;
+            if (dy<0||dy>=height*scale) continue;
+            int sy=(y*sh+sh/2)/h;
+            for(int x=0;x<w;++x) {
+                int dx=r.x*scale+x;
+                if (dx<0||dx>=width*scale) continue;
+                int sx=((reverse?w-x-1:x)*sw+sw/2)/w;
+                if (matte && !(*matte)[size_t(sy*b.height/sh)*b.width+sx*b.width/sw]) continue;
+                Color c=src[sy*sw+sx];
+                if (custom && !hd && (c&0xffffff)==b.keyColorRGB) continue;
+                if (!(c>>24)) continue;
+                auto& dst=image[dy*width*scale+dx];
+                paint(x,y,c,dst);
             }
-            image[(r.y*scale+y)*width*scale+r.x*scale+j]=col;
         }
+    }
+    static void blendPixel(Color& dst,Color c) {
+        int a=c>>24;
+        dst=a==255?c:solid(tint(dst,c,a));
+    }
+    void member(Rect r,const std::shared_ptr<MemberData>& data,bool reverse=false) {
+        sample(data,r,reverse,[](int,int,Color c,Color& dst){ blendPixel(dst,c); });
+    }
+    void titleName(int id,int anchor,int y,bool reverse,bool hud) {
+        if (hud && id<=OriginalCount) {
+            auto m=game.findMemberByName(std::string("hud_name_")+roster[id].script,3);
+            if (m && m->bitmap) {
+                member({anchor-(reverse?m->width:0),y,m->width,m->height},m);
+                return;
+            }
+        }
+        auto& title=names[id];
+        if (title.empty()) lettering::paint(title,game,id);
+        int sw=int(title.size())/lettering::height;
+        int w=hud?int(sw*.60+.5):sw,h=hud?11:lettering::height;
+        if (!w) {
+            if (reverse) right(anchor,y,roster[id].name,ice,hud?1:2);
+            else text(anchor,y,roster[id].name,ice,hud?1:2);
+            return;
+        }
+        int x0=anchor-(reverse?w:0);
+        for(int row=0;row<h*scale;++row) for(int x=0;x<w*scale;++x) {
+            auto c=title[((2*row+1)*lettering::height/(2*h*scale))*sw+(2*x+1)*sw/(2*w*scale)];
+            if(!c)continue;
+            int dx=x0*scale+x,dy=y*scale+row;
+            if(dx<0||dy<0||dx>=width*scale||dy>=height*scale)continue;
+            auto rgb=tint(hud?shadow:rim,hud?white:honey,c&255);
+            blendPixel(image[dy*width*scale+dx],(c&0xff000000u)|rgb);
+        }
+    }
+    void photo(Rect r,int id,bool reverse=false,bool alt=false,bool hud=false) {
+        const bool guest=id>OriginalCount;
+        if(!guest) {
+            std::string label=hud?std::string("hud_portrait_")+roster[id].script:
+                   std::string("selection_")+lettering::shortName(id)+".active";
+            auto m=game.findMemberByName(label,hud?3:4);
+            member(r,m,reverse);
+            return;
+        }
+        Color accent=id==Blackfire?0x74166b:id==Slade?0xc75900:id==RedX?0x960212:0xe99e13;
+        bool foe=id==Slade||id==Blackfire;
+        int w=r.w*scale,h=r.h*scale;
+        auto border=[&](int x,int y) {
+            if(hud) return x<w-y?1:0;
+            int left=(foe?y:h-y)/6;
+            int right=w-(foe?h-y:y)/14;
+            if (x<left||x>=right) return 0;
+            return (x<left+2*scale||x>=right-2*scale||y<2*scale||y>=h-2*scale)?2:1;
+        };
+        // Use the same four-sided framing as the original roster cards.
+        for (int y=0;y<h;++y) for(int x=0;x<w;++x) {
+            int edge=border(x,y);
+            if(!edge)continue;
+            image[(r.y*scale+y)*width*scale+r.x*scale+(reverse?w-x-1:x)]=solid(
+                hud?accent:edge==2?(foe?0x471506:rim):grass);
+        }
+        Rect crop=hud?Rect{r.x-(reverse?3:13),r.y-6,r.w+16,r.h+11}:r;
+        sample(picker.closeup(id,alt),crop,reverse!=(!hud && foe),[&](int x,int y,Color c,Color& dst){
+            x+=(crop.x-r.x)*scale; y+=(crop.y-r.y)*scale;
+            if(x>=0&&x<w&&y>=0&&y<h && border(reverse?w-x-1:x,y)==1) blendPixel(dst,c);
+        });
+    }
+    void figure(int id,int i,bool alt) {
+        Rect r=model(i);
+        std::shared_ptr<MemberData> m;
+        int h=0;
+        if (id<=OriginalCount) {
+            const char* label=id==5?"beast":roster[id].script;
+            m=game.findMemberByName(std::string("figure_still_")+label,4);
+            if(m&&alt) {
+                SpriteChannel ch; ch.member=m;
+                m=picker.costume(ch,id,true);
+            }
+            if(m) h=m->height*59/100;
+        } else {
+            SpriteChannel ch;
+            ch.member=game.findMemberByName(std::string("figure_still_")+roster[id].script,4);
+            m=picker.costume(ch,id,alt);
+            if(m) h=id==Slade?182:id==Blackfire?152:id==RedX?145:140;
+        }
+        if(!m || !m->bitmap || m->height<1 || m->width<1 || h<=0) return;
+        h=std::min({h,r.h,r.w*m->height/m->width});
+        int w=m->width*h/m->height;
+        Rect body{r.cx()-w/2,r.y+r.h-h-1,w,h};
+        for(int n:{-1,1}) {
+            auto silhouette=[&](int,int,Color c,Color& dst) {
+                if ((c>>24)>135) dst=i?0xff5f090d:0xff788300;
+            };
+            sample(m,{body.x+n,body.y,w,h},i,silhouette);
+            sample(m,{body.x,body.y+n,w,h},i,silhouette);
+        }
+        member(body,m,i);
     }
     void landscape(Rect r,int n) {
         auto data=game.findMemberByName(std::string(roster[n+6].script)+"_background");
@@ -181,43 +281,67 @@ struct Sheet:Canvas {
         center(300,382,"PRIVATE PLAY   /   TRUSTED PEERS ONLY   /   BOTH NEED THE SAME ORIGINAL",grey,1);
     }
     void select(const Room& room,int focus,bool mobile) {
-        header("CHOOSE FIGHTERS",who(room));
         const auto& cfg=room.config();
         int ids[]{cfg.p1,cfg.p2};
+        // The stock picker has a torn horizontal strip with the two
+        // selected characters repeated in grey behind the standing figures.
+        fill({0,0,600,400},shadow);
         for (int i=0;i<2;++i) {
-            const int n=ids[i];
-            auto r=banner(i);
-            auto col=sideColor[i];
-            fill(r,i==focus?col:slate);
-            fill({r.x+2,r.y+2,r.w-4,r.h-4},navy);
-            bool reverse=i==1;
-            photo({r.x+(reverse?r.w-98:4),r.y+4,94,46},n,reverse,reverse && ids[0]==ids[1]);
-            int x=r.x+(i?12:107);
-            text(x,r.y+7,seat(i,cfg.cpu)+(room.locked(i)?" / READY":n>OriginalCount?" / GUEST":" / ORIGINAL"),col,1);
-            text(x,r.y+20,roster[n].name,ice);
-            text(x,r.y+40,roster[n].technique,honey,1);
-        }
-        for (int id=1;id<=FighterCount;++id) {
-            bool a=id==ids[0],b=id==ids[1];
-            auto r=card(id-1);
-            fill(r,a && b?honey:a?mint:b?rose:slate);
-            fill({r.x+2,r.y+2,r.w-4,r.h-4},shadow);
-            photo({r.x+3,r.y+3,r.w-6,43},id);
-            if (a || b) for (int i=0;i<2;++i) {
-                if (id!=ids[i]) continue;
-                int x=r.x+(i?55:1);
-                box(x,r.y+1,20,15,sideColor[i]);
-                text(x+4,r.y+5,i?"P2":"P1",shadow,1);
+            int id=ids[i];
+            bool guest=id>OriginalCount;
+            auto face=guest?picker.closeup(id,false):
+                game.findMemberByName(std::string("bg_head_")+lettering::shortName(id),4);
+            const int origin=300*i;
+            auto inside=[&](int x,int y) {
+                int a=x+origin;
+                return y>=101+(a*37%19)/6+(a/11%4) && y<243-(a*27%11)/4-(a/7%3);
+            };
+            for(int x=0;x<300;++x) for(int y=100;y<244;++y)
+                if (inside(x,y)) box(origin+x,y,1,1,0xff454545);
+            Rect frame{origin,guest?87:6,300,guest?174:340};
+            sample(face,frame,i,[&](int x,int y,Color c,Color& dst) {
+                if (!inside(x/scale,y/scale+frame.y)) return;
+                int luma=((c>>16)&255)+2*((c>>8)&255)+(c&255);
+                int value=42+luma/27;
+                dst=solid(value*0x010101u);
+            });
+            auto cap=banner(i);
+            Color stroke=i==focus?rim:0xff334600;
+            auto slab=[&](Rect r,Color color) {
+                auto p=pen.local({i?double(r.x+r.w):double(r.x),double(r.y)},{0,1},1,i?-1:1);
+                p.poly(color,{{0,0},{r.w-23.,0},{double(r.w),double(r.h)},{0,double(r.h)}});
+            };
+            slab(cap,stroke);
+            slab({cap.x+2*i,cap.y+2,cap.w-2,cap.h-4},i==focus?0xff2f3314:shadow);
+            titleName(id,i?593:7,8,i,false);
+            auto tag=seat(i,cfg.cpu)+(room.locked(i)?" READY":id>OriginalCount?" GUEST":"");
+            auto special=std::string("- ")+roster[id].technique;
+            if(i) {
+                right(591,32,tag,room.locked(i)?honey:mint,1);
+                right(591,46,special,grey,1);
+            } else {
+                text(9,32,tag,room.locked(i)?honey:mint,1);
+                text(9,46,special,grey,1);
             }
-            center(r.cx(),r.y+51,roster[id].name,a || b?ice:id>10?honey:grey,1);
+            figure(id,i,i && ids[0]==ids[1]);
         }
+        member({283,20,34,38},game.findMemberByName("static_versus",4));
+        button(pickBack,"< BACK",false,honey,1);
+        right(468,75,who(room),grey,1);
+        button({184,98,232,31},scenes[cfg.arena-6],false,honey,2);
         for (int i=0;i<5;++i) {
             auto r=arena(i);
             bool on=cfg.arena==i+6;
-            fill(r,on?honey:slate);
-            landscape({r.x+2,r.y+2,r.w-4,r.h-17},i);
-            if (!on) box(r.x+2,r.y+r.h-15,r.w-4,13,blue);
-            center(r.cx(),r.y+r.h-12,scenes[i],on?shadow:ice,1);
+            fill({r.x+2,r.y+2,r.w,r.h},shadow);
+            fill(r,on?honey:shadow);
+            landscape({r.x+2,r.y+2,r.w-4,r.h-4},i);
+            if (!on) {
+                for(int y=r.y*scale+2;y<(r.y+r.h)*scale-2;++y)
+                    for(int x=r.x*scale+2;x<(r.x+r.w)*scale-2;++x) {
+                        auto& dst=image[y*width*scale+x];
+                        dst=solid(tint(dst,shadow,85));
+                    }
+            }
         }
         for (int i=0;i<2;++i) {
             bool owned=room.online()?room.seat()==i:cfg.cpu?focus==i:true;
@@ -225,14 +349,35 @@ struct Sheet:Canvas {
             if (room.locked(i)) label+=" READY";
             else if (!owned) label+=" PICK";
             else label="LOCK "+label+(mobile?"":room.online() || cfg.cpu || !i?" / Z":" / F");
-            button(lock(i),label,owned && !room.locked(i),sideColor[i]);
+            button(lock(i),label,owned && !room.locked(i),i?0xffce001e:mint);
         }
-        center(300,382,mobile?"TAP A FIGHTER AND ARENA THEN LOCK   /   GOLD NAMES ARE GUESTS":
+        for (int id=1;id<=FighterCount;++id) {
+            auto r=card(id-1);
+            bool a=id==ids[0],b=id==ids[1];
+            Rect crop{r.x,r.y+1,r.w,42};
+            photo(crop,id);
+            if (a||b) {
+                for(int y=0;y<crop.h*scale;++y) for(int x=0;x<crop.w*scale;++x) {
+                    auto& px=image[(crop.y*scale+y)*width*scale+crop.x*scale+x];
+                    Color col=b&&(!a||x>=crop.w*scale/2)?0xffdc0527:0xffd9da00;
+                    if (px!=shadow) px=solid(tint(px,col,103));
+                }
+                for(int i=0;i<2;++i) {
+                    if (ids[i]!=id) continue;
+                    int x=r.x+(i?53:3);
+                    slash({x-1,crop.y-4,27,15},shadow,4);
+                    center(x+12,crop.y,seat(i,cfg.cpu),i?0xffff4856:honey,1);
+                }
+            }
+            center(r.cx(),r.y+46,roster[id].name,a||b?ice:id>10?honey:grey,1);
+        }
+        center(300,385,mobile?"TAP A FIGHTER AND ARENA THEN LOCK   /   YELLOW NAMES ARE GUESTS":
                room.online()?"ARROWS TO PICK   /   Z TO LOCK   /   HOST CHOOSES ARENA WITH X   /   ESC LEAVES":
+               cfg.cpu?"ARROWS TO PICK   /   Z TO LOCK   /   X FOR ARENA   /   ESC BACK":
                "P1 ARROWS / Z    P2 WASD / F    ARENA X    PAD A TO LOCK    ESC BACK",grey,1);
     }
     void overlay() {
-        for (auto& px:image) px=0xff050614+((px&0xfcfcfc)>>2);
+        for (auto& px:image) px=0xff060801+((px&0xfcfcfc)>>2);
         fill({112,82,382,247},shadow);
         fill({108,78,384,247},mint);
         fill({110,80,380,243},navy);
@@ -358,42 +503,39 @@ void scoreboard(Sheet& s,const Room& room,bool mobile) {
     const auto& fight=*room.fight();
     const auto& state=fight.state();
     for (auto& f:state.side) effect(s.pen,fight.stage(),f);
-    s.box(0,0,600,64,shadow);
-    s.box(0,63,600,1,slate);
-    for (int i=0;i<2;++i) {
+    // Reuse the installed life gauges, clock and round markers. The round
+    // script updates these on the same tick it samples health and time.
+    s.pen.poly(shadow,{{0,0},{600,0},{600,3},{520,3},{502,20},{98,20},{80,3},{0,3}});
+    for(int i=0;i<2;++i) {
         const auto& f=state.side[i];
         const auto& hero=roster[f.id];
-        int x=i?516:6;
-        Color col=sideColor[i];
-        s.box(x-2,5,82,42,col);
-        s.photo({x,7,78,38},f.id,i,i && state.side[0].id==f.id);
-        s.center(x+39,50,seat(i,room.config().cpu)+(room.online() && room.seat()==i?" / YOU":""),col,1);
-        if (i) s.right(507,5,hero.name,ice);
-        else s.text(94,5,hero.name,ice);
-        for (int w=0;w<2;++w)
-            s.slash({i?334+13*w:253-13*w,6,12,11},f.wins>w?honey:slate,3);
-        auto bar=[&](int y,int height,int full,int total,Color fill) {
-            int n=std::clamp(full,0,total)*172/total;
-            s.box(i?334:94,y,172,height,slate);
-            s.box(i?506-n:94,y,n,height,fill);
-            if (height>7) {
-                s.box(i?506-n:94,y,n,2,solid(tint(fill,ice,100)));
-                for (int b=1;b<10;++b) s.box((i?334:94)+b*172/10,y,1,height,navy);
-            }
-        };
-        bar(23,13,f.hp,1000,f.hp>200?col:honey);
+        const bool local=!room.online() || room.seat()==i;
+        const Color col=sideColor[i];
+        s.photo({i?522:0,3,78,38},f.id,i,i && state.side[0].id==f.id,true);
+        s.titleName(f.id,i?591:9,50,i,true);
+        // Both halves of the touch overlay actually say C. Leave enough
+        // room for "P2 YOU" and the full name even in the online layout.
+        std::string button=!mobile && !room.online() && i?"H":"C";
+        auto label=seat(i,room.config().cpu);
+        if(room.online() && local) label+=" YOU";
+        std::string hint=((room.config().cpu&&i)||!local?"":button+" / ")+hero.technique;
+        int x=i?355:76;
+        s.box(x,0,169,19,shadow);
+        int tagWidth=6*int(label.size());
+        if(i) {
+            s.right(519,4,label,col,1);
+            s.right(519-tagWidth-10,4,hint,f.recharge?grey:ice,1);
+        } else {
+            s.text(82,4,label,col,1);
+            s.text(92+tagWidth,4,hint,f.recharge?grey:ice,1);
+        }
         int duration=std::max(1,f.duration);
-        bar(39,4,duration-f.recharge,duration,f.recharge?grey:honey);
-        std::string button=mobile?"POWER":!room.online() && i?"H":"C";
-        const std::string cap=room.config().cpu && i?hero.technique:button+" / "+hero.technique;
-        if (i) s.right(506,50,cap,f.recharge?grey:honey,1);
-        else s.text(94,50,cap,f.recharge?grey:honey,1);
+        int fill=std::clamp(duration-f.recharge,0,duration)*160/duration;
+        s.box(i?359:81,15,160,3,slate);
+        s.box(i?519-fill:81,15,fill,3,f.recharge?col:honey);
     }
-    s.pen.poly(honey,{{268,0},{332,0},{332,48},{319,66},{281,66},{268,48}});
-    s.pen.poly(navy,{{270,0},{330,0},{330,47},{318,64},{282,64},{270,47}});
-    s.center(300,5,"RND "+to_string(std::max(1,state.round)),ice,1);
-    s.center(300,18,two(state.seconds),honey,4);
-    s.center(300,51,room.online()?to_string(room.ping())+" MS":mobile?"MENU":"P / ESC",grey,1);
+    s.slash({243,0,114,19},shadow,6);
+    s.center(300,5,room.online()?to_string(room.ping())+" MS":mobile?"MENU":"ROUND "+to_string(std::max(1,state.round)),honey,1);
     if (room.waiting()) {
         s.slash({181,76,238,23},shadow);
         s.center(300,84,"WAITING FOR PEER",honey,1);
@@ -409,7 +551,7 @@ int Hub::hit(int x,int y) const {
         return -1;
     }
     if (playing()) return Rect{265,0,70,70}.has(x,y)?99:-1;
-    if (backButton.has(x,y)) return 99;
+    if ((phase==Phase::Select?pickBack:backButton).has(x,y)) return 99;
     if (setup_) {
         for (int i=0;i<4;++i) if (enabled(i) && field(i).has(x,y))
             return i==3 && x>455?5:i;
@@ -419,7 +561,7 @@ int Hub::hit(int x,int y) const {
         for (int i=0;i<6;++i) if (mode(i).has(x,y)) return i;
     } else if (phase==Phase::Select) {
         for (int i=0;i<2;++i) {
-            if (banner(i).has(x,y)) return 30+i;
+            if (banner(i).has(x,y) || model(i).has(x,y)) return 30+i;
             if (lock(i).has(x,y)) return 40+i;
         }
         for (int i=0;i<FighterCount;++i) if (card(i).has(x,y)) return 1+i;
@@ -432,14 +574,14 @@ const std::vector<Color>& Hub::pixels(int scale) {
     const auto phase=room_.phase();
     if (phase==Phase::Playing || phase==Phase::Result) {
         surface_=room_.fight()->stage().displayBuffer(scale>1);
-        Sheet s(surface_,scale,game_);
+        Sheet s(surface_,scale,game_,picker_,nameplates_,type_.get());
         scoreboard(s,room_,mobile_);
         if (phase==Phase::Result || confirm_) s.prompt(room_,confirm_,choice_);
         return surface_;
     }
     surface_.resize(600*400*scale*scale);
-    Sheet s(surface_,scale,game_);
-    s.background();
+    Sheet s(surface_,scale,game_,picker_,nameplates_,type_.get());
+    if(phase!=Phase::Select) s.background();
     if (setup_) {
         s.header(menu_==2?"DIRECT HOST":menu_==3?"DIRECT JOIN":menu_==4?"RELAY HOST":"RELAY JOIN",
                  host()?"PLAYER 1":"PLAYER 2");
@@ -461,7 +603,7 @@ const std::vector<Color>& Hub::pixels(int scale) {
             auto r=padKey(i);
             bool on=edit_ && cursor_==i;
             const auto color=i<38?ice:mint;
-            s.fill(r,on?honey:blue);
+            s.fill(r,on?honey:olive);
             s.box(r.x,r.y+r.h-2,r.w,2,on?shadow:slate);
             s.center(r.cx(),r.cy()-(i<38?7:3),
                      i==38?"DELETE":i==39?"NEXT":std::string(1,characters[i]),on?navy:color,i<38?2:1);

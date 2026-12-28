@@ -18,6 +18,7 @@ FILES = (
     "docs/screenshots/versus-menu.png",
     "docs/screenshots/versus-roster.png", "docs/screenshots/versus-powers.png",
     "docs/screenshots/versus-crossover.png", "docs/screenshots/android-versus.png",
+    "docs/screenshots/versus-slade.png", "docs/screenshots/versus-red-x.png",
     "docs/setup.md", "docs/verification.md", "docs/enhancements.md",
     "docs/screenshots/setup.png", "docs/screenshots/title.png", "docs/screenshots/selection.png",
     "docs/screenshots/robin-vs-jinx.png", "docs/screenshots/robin-vs-jinx-hd.png",

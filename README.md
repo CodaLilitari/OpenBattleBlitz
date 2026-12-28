@@ -57,7 +57,14 @@ Choose **Versus** on the title screen, press **F8** or use **Quick settings → 
   <a href="docs/screenshots/versus-crossover.png"><img src="docs/screenshots/versus-crossover.png" width="380" alt="Red X crosses behind Slade as Iron Rush lands on the rooftop"></a>
 </p>
 
-**Red X, Blackfire, Terra and Slade** are new Versus guests. Each has a new portrait, animated costume and power. They share basic moves, sounds and AI with four of the original fighters. The [edition survey](docs/editions.md) explains what survived in the original files, including Slade's ending art, hidden keyboard commands and clues about earlier releases. You can [identify five archived movies offline](docs/editions.md#identify-a-local-copy-offline). The player currently supports the English package.
+<p align="center">
+  <a href="docs/screenshots/versus-slade.png"><img src="docs/screenshots/versus-slade.png" width="380" alt="Slade standing a head taller than Robin on the same street in Downtown"></a>
+  <a href="docs/screenshots/versus-red-x.png"><img src="docs/screenshots/versus-red-x.png" width="380" alt="Red X lands a punch and Robin reels back in Downtown"></a>
+</p>
+
+The [new portraits and costumes](docs/versus.md#guest-fighters) follow the framing and poses of the installed movie. Slade stands a head taller than Robin. The player reads lettering from the original menus and scoreboard to draw the new controls, names and victory banners. [Reproduce the comparisons](docs/verification.md#guest-art-and-lettering).
+
+**Red X, Blackfire, Terra and Slade** are new Versus guests. Each has a unique power. They share basic moves, sounds and AI with four of the original fighters. The [edition survey](docs/editions.md) explains what survived in the original files, including Slade's ending art, hidden keyboard commands and clues about earlier releases. You can [identify five archived movies offline](docs/editions.md#identify-a-local-copy-offline). The player currently supports the English package.
 
 | Shared keyboard | Move, jump, block | Punch, kick, power |
 |---|---|---|

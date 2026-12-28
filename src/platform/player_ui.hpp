@@ -61,7 +61,10 @@ public:
     Action pop();
     const std::vector<uint32_t>& pixels(const DirectorEngine& engine, bool enhanced);
     static const std::vector<uint32_t>& panel(bool right);
+    // One alpha atlas for the Android touch buttons, built once per surface.
+    std::vector<uint8_t> touchInk() const;
 private:
+    std::shared_ptr<const ui::narrow::Book> type_;
     std::unique_ptr<versus::Hub> hub_;
     int row_=0, focus_=0, pressed_=-1;
     bool titlePressed_=false;

@@ -185,7 +185,7 @@ With both generated packs selected, Windows and Linux bytecode and static runner
 
 The [setup screenshot](screenshots/setup.png) shows the Linux GTK window with an example path and both switches at their fresh-install defaults. The [quick settings screenshot](screenshots/quick-settings.png) shows the running SDL2 player at 1280×720 with both HD packs loaded. The menu freezes the game clock while it is open.
 
-The [Android setup screen](screenshots/android-setup.png) comes from the [API 34 emulator check](https://github.com/CodaLilitari/OpenBattleBlitz/actions/runs/52079698363). The test drew the app's own view at 2204×1080 before any ZIP selection. It ran without original files. In a separate private run, both Android architectures matched the same 81,412 controlled ticks on score frame, virtual milliseconds, RNG state and stage hash. Both also passed the 274 gameplay checkpoints and matched the desktop port's 30 HD mix receipts. ARM64 used QEMU user mode and x86-64 ran directly on Linux. These checks do not measure phone performance.
+The [Android setup screen](screenshots/android-setup.png) is the app's own view on the 1280×720 API 26 test emulator before a ZIP was selected. The [older API 34 check](https://github.com/CodaLilitari/OpenBattleBlitz/actions/runs/52079698363) used a 2204×1080 surface. In a separate private run, both Android architectures matched the same 81,412 controlled ticks on score frame, virtual milliseconds, RNG state and stage hash. Both also passed the 274 gameplay checkpoints and matched the desktop port's 30 HD mix receipts. ARM64 used QEMU user mode and x86-64 ran directly on Linux. These checks do not measure phone performance.
 
 A separate private test ran the app on an Android 8.0 (API 26) x86-64 emulator at 1280×720. It supplied the original ZIP directly to the document result handler, built both packs, opened quick settings with a simulated right stick click, switched the panels by touch, resumed with Back and returned to setup. It then relaunched with both packs off. This exercises the import after selection. The system file picker and physical hardware remain untested.
 
@@ -202,6 +202,7 @@ make -j2 BUILD_DIR="$B" test net-tests
 make -j2 BUILD_DIR="$B" GAME_ZIP="$GAME_ZIP" versus-tests room-tests "$B/bb_capture_versus"
 "$B/bb_hub_tests" "$GAME_ZIP"
 "$B/bb_mobile_tests" "$INSTALL_ROOT"
+"$B/bb_versus_tests" "$GAME_ZIP" --art
 "$B/bb_versus_tests" "$GAME_ZIP" --powers
 "$B/bb_versus_tests" "$GAME_ZIP" --matrix > "$B/linux-pairs.txt"
 "$B/bb_capture_versus" "$INSTALL_ROOT" "$B/new-gallery"
@@ -222,7 +223,26 @@ python3 tests/test_peers.py "$B/bb_room_tests" "$GAME_ZIP" \
   --guest "$B/bb_room_tests.exe" --guest-game "$(wslpath -w "$GAME_ZIP")"
 ```
 
-The gallery tool starts the original movie, waits 30 ticks and enters Versus through the title button. It saves [the menu](screenshots/versus-menu.png) at 600×400, then [the picker](screenshots/versus-roster.png), [Blackfire and Terra at tick 139](screenshots/versus-powers.png) and [Red X and Slade at tick 132](screenshots/versus-crossover.png) from the 1200×800 player output. The [two-player Android view](screenshots/android-versus.png) is a 1280×720 capture of the running emulator. All five show additions to the player. The [four original frames](#readme-screenshots) above use the stage before the player's menu overlays.
+### Guest art and lettering
+
+The [gallery tool](../tools/capture_versus.cpp) starts the movie, waits 30 ticks and enters Versus through the title button. It records the following frames from the player with the same source and both packs installed. Ticks here count frames in the Versus room. They start over for each fight.
+
+| Frame | What to look for |
+| --- | --- |
+| [Menu](screenshots/versus-menu.png) and [roster](screenshots/versus-roster.png) | The 600×400 menu uses tall lettering. The 1200×800 picker places the guests beside the ten original face crops. |
+| [Power clash](screenshots/versus-powers.png) at 139 | Blackfire and Terra trigger Dark Nova and Fault Line in Moonlit Ruins. |
+| [Crossover](screenshots/versus-crossover.png) at 132 | Slade catches Red X on the rooftop. |
+| [Scale](screenshots/versus-slade.png) at 117 | Slade and Robin stand on the same ground plane with one camera. |
+| [Contact](screenshots/versus-red-x.png) at 142 | The test holds Right and taps Z. It requires the punch cel, Robin's hit reaction and a drop in health before saving the picture. On the English package Robin went from 1,000 to 950 HP. |
+| `versus-sisters.png` and `versus-terra.png` at 117 | The same run also writes Blackfire alongside Starfire and Terra alongside Jinx for comparison. |
+
+The [guest art test](../tests/test_versus_art.hpp) checks 41 Red X, 23 Blackfire, 34 Terra and 52 Slade fight cels, including 26 alternate Cyborg poses. It also checks four standing figures and four portraits. Both palettes have keyed 1× art and an independent 2× alpha layer. It checks the figure silhouettes for disconnected pieces, clipped borders and changes to source art. It leaves 92 damage masks alone. The checks measure coverage and geometry. Judging a face or an animation still requires looking at it.
+
+At 1× the first standing cel measures 205 pixels high for Slade and 153 for Robin. This is the height of the image, including its margin. The scale check also requires Slade to be taller than Cyborg and the other three guests. Pose changes affect the visible difference during play.
+
+The [letter sampler](../src/platform/movie_type.hpp) reads the English menu, ending and score artwork in memory. It supplies 25 capital letters and ten digits at three sizes and both display scales. W also uses a stencil to keep its stems legible. Q, punctuation and pre-install headings use the player's own narrow alphabet. The [name renderer](../src/platform/versus_lettering.hpp) samples the slanted selection titles and the separate gold victory letters. Scoreboard artwork used for ordinary text is independent of the optional replacement score and clock digits. The [lobby tests](../tests/test_hub.cpp) check the sources, coverage and widths with and without an installed movie.
+
+The [Android match](screenshots/android-versus.png) is a 1280×720 capture of the running app with both sets of controls visible. All Versus frames show the player extension. Only the [original stage captures](#readme-screenshots) above have Projector RGB references.
 
 ### Compare complete Versus matches
 

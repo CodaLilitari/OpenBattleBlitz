@@ -1,6 +1,7 @@
 #pragma once
 #include "versus_room.hpp"
 #include "live_input.hpp"
+#include "pixel_font.hpp"
 
 namespace bb::versus {
 
@@ -8,7 +9,7 @@ namespace bb::versus {
 // networking are independent of the suspended solo movie's clock.
 class Hub {
 public:
-    explicit Hub(const GameData& game,bool mobile);
+    explicit Hub(const GameData& game,bool mobile,std::shared_ptr<const ui::narrow::Book> type={});
     void handle(int code,bool down,MouseEvent mouse,bool pad);
     void tick(uint64_t now);
     const Room& room() const { return room_; }
@@ -20,6 +21,7 @@ public:
 private:
     static constexpr const char* characters="1234567890QWERTYUIOPASDFGHJKL-ZXCVBNM.";
     const GameData& game_;
+    std::shared_ptr<const ui::narrow::Book> type_;
     Room room_;
     bool mobile_,done_=false,setup_=false,confirm_=false;
     int menu_=0,side_=0,pressed_=-1,choice_[2]{};
@@ -27,6 +29,8 @@ private:
     unsigned pulse_=0;
     uint8_t held_[2]{},alternate_[2]{},buffer_[2]{};
     std::vector<uint32_t> surface_;
+    Wardrobe picker_;
+    std::array<std::vector<Color>,FighterCount+1> nameplates_;
 
     // Connection details are session-only. Field 0 address, 1 room, 2 port,
     // 3 host input delay, 4 start. Keyboard indices 38 and 39 delete/accept.

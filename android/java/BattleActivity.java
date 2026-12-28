@@ -91,7 +91,7 @@ public final class BattleActivity extends Activity {
     }
     private TextView label(String text,int size,int color,boolean bold) {
         TextView v=new TextView(this);
-        v.setText(text);
+        v.setText(bold?SetupCaption.style(text):text);
         v.setTextColor(color);
         v.setTextSize(size);
         if (bold) v.setTypeface(Typeface.DEFAULT_BOLD);
@@ -100,7 +100,7 @@ public final class BattleActivity extends Activity {
     }
     private Switch option(String tag,String name,boolean on) {
         Switch v=new Switch(this);
-        v.setText(name);
+        v.setText(SetupCaption.style(name));
         v.setTag(tag);
         v.setTextColor(WHITE);
         v.setTextSize(15);
@@ -114,7 +114,8 @@ public final class BattleActivity extends Activity {
     }
     private Button action(String tag,String name,int fill,int color) {
         Button b=new Button(this);
-        b.setText(name);
+        b.setAllCaps(false);
+        b.setText(SetupCaption.style(name));
         b.setTag(tag);
         b.setTextSize(15);
         b.setTextColor(color);

@@ -66,12 +66,14 @@ class ProjectMetadataTest(unittest.TestCase):
             "raven-summon.png": (600, 400),
             "setup.png": (800, 552),
             "quick-settings.png": (1280, 720),
-            "android-setup.png": (2204, 1080),
+            "android-setup.png": (1280, 720),
             "robin-vs-jinx-hd.png": (1200, 800),
             "versus-menu.png": (600, 400),
             "versus-roster.png": (1200, 800),
             "versus-powers.png": (1200, 800),
             "versus-crossover.png": (1200, 800),
+            "versus-slade.png": (1200, 800),
+            "versus-red-x.png": (1200, 800),
             "android-versus.png": (1280, 720),
         }
         self.assertEqual(files, {"docs/screenshots/" + name for name in dimensions})

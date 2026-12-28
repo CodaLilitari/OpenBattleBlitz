@@ -1,4 +1,5 @@
 #include "versus_hub.hpp"
+#include "movie_type.hpp"
 #include <algorithm>
 #include <random>
 #include <string_view>
@@ -48,7 +49,8 @@ unsigned number(const std::string& s) {
     return n;
 }
 }
-Hub::Hub(const GameData& game,bool mobile):game_(game),room_(game),mobile_(mobile) {}
+Hub::Hub(const GameData& game,bool mobile,std::shared_ptr<const ui::narrow::Book> type):
+    game_(game),type_(type?std::move(type):ui::movieType(game)),room_(game),mobile_(mobile) {}
 
 void Hub::reset() {
     held_[0]=held_[1]=alternate_[0]=alternate_[1]=buffer_[0]=buffer_[1]=0;

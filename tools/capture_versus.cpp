@@ -72,9 +72,9 @@ int main(int argc,char** argv) try {
     if (!ui.versus()) throw std::runtime_error("Title entry missing");
     capture("menu",false);
     click(60,125);
-    click(381,215); click(428,287); click(110,350); click(464,216);
+    click(381,340); click(369,155); click(220,218); click(463,340);
     capture("roster");
-    click(489,350);
+    click(395,218);
     auto play=[&](int one,int two,int arena,int first,int second,int end,const char* label) {
         auto& room=ui.versus()->room();
         auto& config=room.config();
@@ -92,8 +92,43 @@ int main(int argc,char** argv) try {
     play(Blackfire,Terra,9,120,127,137,"powers");
     press(35); press(125); press(36); // pause, leave
     click(60,125);
-    click(295,216); click(283,284); click(110,350); click(555,209); click(490,350);
+    click(299,340); click(300,155); click(220,218); click(545,340); click(395,218);
     play(RedX,Slade,8,123,120,130,"crossover");
+    // Reproduce the scale comparison from the player's camera. Hold Right
+    // and tap Z for the next capture, and require a hit on the actual cel.
+    auto downtown=[&](int one,int two) {
+        press(35); press(125); press(36);
+        click(60,125);
+        auto pick=[&](int i){click(53+82*((i-1)%7),281+59*((i-1)/7));};
+        pick(one); click(155,155); click(220,218); pick(two); click(395,218);
+        const auto& config=ui.versus()->room().config();
+        if (!ui.versusPlaying() || config.p1!=one || config.p2!=two || config.arena!=6)
+            throw std::runtime_error("Wrong comparison pair");
+        for (int i=0;i<=115;++i) step();
+    };
+    downtown(Slade,1);
+    capture("slade");
+    downtown(RedX,1);
+    auto fight=ui.versus()->room().fight();
+    int hp=fight->state().side[1].hp;
+    for (int i=116;i<=140;++i) {
+        if (i==118) input.keyboard(124,true,now+1);
+        if (i==132) { input.keyboard(124,false,now+1); press(6); }
+        else step();
+    }
+    const auto& sides=fight->state().side;
+    auto attacker=fight->stage().sprite(sides[0].channel).member;
+    auto defender=fight->stage().sprite(sides[1].channel).member;
+    if (!attacker || attacker->lowerName!="robin_punch_03" ||
+        !defender || defender->lowerName!="robin_hit_01" || sides[1].hp>=hp)
+        throw std::runtime_error("Missing Red X punch or Robin hit reaction");
+    std::cout<<"Red X: "<<attacker->lowerName<<" -> "<<defender->lowerName
+             <<" HP "<<hp<<" to "<<sides[1].hp<<"\n";
+    capture("red-x");
+    downtown(Blackfire,4);
+    capture("sisters");
+    downtown(Terra,6);
+    capture("terra");
     return 0;
 } catch (const std::exception& e) {
     std::cerr<<e.what()<<"\n";

@@ -1,5 +1,7 @@
 // Drive the same timed keyboard, pointer and pad path as the windows.
 #include "platform/player_ui.hpp"
+#include "platform/movie_type.hpp"
+#include "platform/versus_lettering.hpp"
 #include "extract/zip_reader.hpp"
 #include <iostream>
 #include <stdexcept>
@@ -15,6 +17,39 @@ static void check(bool ok,const char* label) {
     ++checks;
 }
 
+static void checkLettering(const GameData& game,bool installed) {
+    using namespace bb::ui::narrow;
+    auto type=ui::movieType(game);
+    for (int scale:{1,2}) for (int z:{1,2,3}) {
+        const auto& original=bank(z,scale);
+        const auto& ink=type->pages[Book::page(z,scale)];
+        check(ink.size()==original.cover.size(),"letter sheet dimensions");
+        const int area=original.pitch*original.height;
+        for (size_t i=0;i<alphabet.size();++i) {
+            auto p=ink.begin()+i*area;
+            check(*std::max_element(p,p+area)<=16,"invalid coverage");
+            bool hasSource=std::string_view("ABCDEFGHIJKLMNOPRSTUVWXYZ0123456789")
+                               .find(alphabet[i])!=std::string_view::npos;
+            bool changed=!std::equal(p,p+area,original.cover.begin()+i*area);
+            if (changed!=(installed && hasSource))
+                throw std::runtime_error(std::string("unexpected letter source: ")+alphabet[i]);
+        }
+    }
+    for (int id=1;id<=FighterCount;++id) {
+        std::vector<Color> title;
+        lettering::paint(title,game,id);
+        auto gold=lettering::victor(game,id);
+        if (!installed) {
+            check(title.size()==1 && gold.empty(),"missing movie should fall back to text");
+            continue;
+        }
+        const auto width=title.size()/lettering::height;
+        check(width>50 && width<=254,"selection name does not fit");
+        check(gold.size()>90*lettering::resultHeight &&
+              gold.size()<540*lettering::resultHeight,"victory name does not fit");
+    }
+}
+
 int main(int argc,char** argv) {
     try {
         GameData game;
@@ -23,6 +58,7 @@ int main(int argc,char** argv) {
         if (argc==2 && (!loadGamePackage(argv[1],zip,error) || !loadGameData(zip,game,error)))
             throw std::runtime_error(error);
         if (argc==1) game.contentSha1=std::string(40,'a');
+        checkLettering(game,argc==2);
         DirectorEngine vm(&game);
         PlayerUi ui;
         LiveInput input;
@@ -71,7 +107,7 @@ int main(int argc,char** argv) {
         check(ui.versus() && ui.pop()==PlayerUi::Action::None,"quick settings opens versus");
         click(424,134);
         check(room().config().cpu && room().phase()==Phase::Select,"touch CPU entry");
-        click(382,211); click(540,286); click(120,351);
+        click(381,340); click(438,155); click(220,218);
         check(room().locked(0) && room().config().p1==Blackfire && room().config().arena==10,"tap fighter, arena and lock");
         key(124);
         check(room().config().p2==7,"one controller selects CPU rival");
@@ -133,8 +169,8 @@ int main(int argc,char** argv) {
             click(512,384);
             check(ui.versus()!=nullptr,"title opens versus");
             click(110,136);
-            click(304,203); click(120,350); // Red X
-            click(529,207); click(460,349); // Slade
+            click(299,340); click(220,218); // Red X
+            click(545,340); click(395,218); // Slade
             check(ui.versusPlaying() && room().config().p1==RedX && room().config().p2==Slade,"start two players");
             while (room().frames()<120) pump();
             key(8);

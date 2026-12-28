@@ -8,7 +8,7 @@
 
 namespace bb::versus {
 using Color = uint32_t;
-constexpr Color Outline = 0x060814;
+constexpr Color Outline = 0x08080d;
 struct Point {
     double x = 0, y = 0;
     Point operator+(Point b) const { return {x+b.x,y+b.y}; }
@@ -20,6 +20,7 @@ struct Point {
 };
 inline Point mix(Point a,Point b,double f) { return a+(b-a)*f; }
 inline Color tint(Color a,Color b,int w) {
+    w=std::clamp(w,0,256);
     Color q=0;
     for (int shift : {16,8,0}) {
         int d=(a>>shift)&255, s=(b>>shift)&255;
@@ -45,7 +46,7 @@ class Ink {
         }
         const int last=std::min(height_,int(std::ceil(bottom-.5)));
         for(int y=std::max(0,int(std::ceil(top-.5))); y<last; ++y) {
-            double cuts[96], row=y+.5;
+            double cuts[256], row=y+.5;
             int count=0;
             for(int i=0,j=n-1;i<n;j=i++) {
                 auto a=p[j], b=p[i];
@@ -73,6 +74,46 @@ public:
         result.x_=x_*r.x+y_*r.y;
         result.y_=x_*d.x+y_*d.y;
         return result;
+    }
+    Ink stretch(Point origin,double across,double down) const {
+        Ink result=*this;
+        result.origin_=map(origin);
+        result.x_=x_*across;
+        result.y_=y_*down;
+        return result;
+    }
+    // A two-coordinate knot is a corner. With four coordinates, the
+    // control point precedes the end of a quadratic curve.
+    struct Knot {
+        Point p,c;
+        bool curve;
+        Knot(double x,double y):p{x,y},c{},curve(false) {}
+        Knot(double a,double b,double x,double y):p{x,y},c{a,b},curve(true) {}
+    };
+    void cel(Color col,std::initializer_list<Knot> path,double weight=0,Color line=Outline) const {
+        Point pts[256];
+        int n=0;
+        for (auto& knot:path) {
+            if (n && knot.curve) {
+                Point start=pts[n-1];
+                int steps=std::clamp(int(((knot.c-start).length()+(knot.p-knot.c).length())*.33),4,14);
+                if (n+steps>256) return;
+                for (int j=1;j<steps;++j) {
+                    double t=double(j)/steps;
+                    pts[n++]=mix(mix(start,knot.c,t),mix(knot.c,knot.p,t),t);
+                }
+            }
+            if (n>=256) return;
+            pts[n++]=knot.p;
+        }
+        if (n<3) return;
+        Point q[256];
+        std::copy_n(pts,n,q);
+        fill(q,n,col);
+        if (weight>0) for (int i=0,j=n-1;i<n;j=i++) {
+            taper(line,pts[j],pts[i],.5*weight,.5*weight);
+            dot(line,pts[i],.5*weight);
+        }
     }
     Ink italic(Point origin,double slant) const {
         Ink result=local(origin);

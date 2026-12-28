@@ -20,6 +20,7 @@ public:
     void mouse(int type,int x,int y,double now);
     int advance(double now);
     const std::vector<uint32_t>& pixels();
+    std::vector<uint8_t> touchInk() const { return ui_.touchInk(); }
     void mix(int16_t* out,int frames) { ui_.audio.mixStereoS16(out,frames); }
     int ticks() const { return engine_.frameTickCount(); }
     std::string& updateText() { return ui_.updateText; }

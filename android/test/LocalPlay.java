@@ -81,12 +81,24 @@ final class LocalPlay {
     private int at(Bitmap image,InputMap m,int x,int y) {
         return image.getPixel(m.left+m.width*x/600,m.top+m.height*y/400);
     }
+    // Locate the lettering in the two seat labels. A single fixed pixel
+    // can land inside a transparent counter at non-integer screen scales.
+    private boolean label(Bitmap frame,InputMap m,int x,int y,int width,boolean left) {
+        int count=0;
+        for (int j=y;j<y+12;++j) for (int i=x;i<x+width;++i) {
+            int c=at(frame,m,i,j), r=c>>16&255, g=c>>8&255, b=c&255;
+            if (left ? r>130 && g>155 && b<130 : r>165 && g<105 && b<135) ++count;
+        }
+        return count>=5;
+    }
     private boolean rendered(Bitmap frame,boolean settings,String name) {
         InputMap m=new InputMap(frame.getWidth(),frame.getHeight());
-        if (name.equals("local-roster") && (at(frame,m,352,339)!=0xffff5369 ||
-                at(frame,m,164,339)==0xff4ce8dc)) return false;
+        // P1 is locked on Blackfire, P2 is hovering over Terra.
+        if (name.equals("local-roster") && (!label(frame,m,348,319,16,true) ||
+                !label(frame,m,480,319,16,false) || at(frame,m,182,204)!=0xff000000 ||
+                at(frame,m,375,204)!=0xff280005)) return false;
         if ((name.equals("local-versus") || name.equals("local-online")) &&
-                (at(frame,m,119,31)!=0xff4ce8dc || at(frame,m,480,31)!=0xffff5369)) return false;
+                (!label(frame,m,81,2,16,true) || !label(frame,m,481,2,38,false))) return false;
         // The movie fires a white burst on the first live tick. Ignore
         // that frame even if the HUD and virtual controls have full color.
         if (name.equals("local-versus") || name.equals("local-online")) {
@@ -95,8 +107,8 @@ final class LocalPlay {
                 if ((at(frame,m,x,y)&0xffffff)!=0xffffff) ++drawn;
             if (drawn<300) return false;
         }
-        boolean panel=at(frame,m,345,51)==0xff4ce8dc && at(frame,m,100,24)==0xff4ce8dc &&
-                at(frame,m,300,78)==0xffffce45;
+        boolean panel=at(frame,m,399,51)==0xffbace00 && at(frame,m,100,24)==0xffbace00 &&
+                at(frame,m,300,78)==0xfffbff67;
         if (settings || panel) return settings && panel;
         // Exclude gutters, buttons and introductory blank frames. More than
         // 32 red levels catches a 16-bit RGB565 surface in the final picture.
@@ -141,9 +153,9 @@ final class LocalPlay {
         waitFor("versus modes",() -> (view.presentedState()&RuntimeBridge.VERSUS)!=0);
         tap(view,110,126);
         waitFor("two seats",() -> (view.presentedState()&RuntimeBridge.PAIR)!=0);
-        tap(view,379,214); tap(view,160,345); tap(view,455,210);
+        tap(view,381,340); tap(view,220,218); tap(view,463,340);
         capture(view,"local-roster",false);
-        tap(view,497,350);
+        tap(view,395,218);
         waitFor("two touch controllers",() -> (view.presentedState()&RuntimeBridge.LIVE_ROUND)!=0);
         capture(view,"local-versus",false);
         power(view,true,0);
@@ -162,7 +174,7 @@ final class LocalPlay {
             tap(view,444,138); digits(peerPort);
             tap(view,288,357);
             waitFor("loopback guest selection",() -> (view.presentedState()&RuntimeBridge.PICKING)!=0);
-            tap(view,379,212); tap(view,490,345);
+            tap(view,381,340); tap(view,395,218);
             waitFor("online live",() -> (view.presentedState()&RuntimeBridge.LIVE_ROUND)!=0);
             power(view,false,0);
             capture(view,"local-online",false);

@@ -21,6 +21,16 @@ int main(int argc,char** argv) {
 #endif
         using M=MobilePlayer;
         M player(GameData{});
+        auto letters=player.touchInk();
+        constexpr int cell=28*56;
+        check(letters.size()==cell*7);
+        for (int i=0;i<7;++i) {
+            const auto glyph=letters.begin()+i*cell;
+            int ink=std::count_if(glyph,glyph+cell,[](uint8_t c){return c>=128;});
+            check(ink>120 && ink<cell*9/10);
+            for (int j=0;j<i;++j)
+                check(!std::equal(glyph,glyph+cell,letters.begin()+j*cell));
+        }
         player.soundAvailable(false);
         check(player.advance(0)==0 && player.ticks()==0);
         player.focus(true,0);
@@ -65,6 +75,10 @@ int main(int argc,char** argv) {
         check(!pacing.ticks());
         if (argc==2) {
             M real(argv[1]);
+            auto installed=real.touchInk();
+            check(installed.size()==letters.size());
+            for (int i=0;i<7;++i)
+                check(!std::equal(letters.begin()+i*cell,letters.begin()+(i+1)*cell,installed.begin()+i*cell));
             real.focus(true,0);
             real.soundAvailable(false);
             int step=0, state=0;
