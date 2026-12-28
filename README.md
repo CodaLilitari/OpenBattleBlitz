@@ -165,7 +165,7 @@ Run `make test` without game data. The [verification guide](docs/verification.md
 | Four additional recordings with changed seeds, pause input and short taps | All four desktop builds matched the original on 13,078 more ticks. |
 | Android ARM64 and x86-64 native [headless checks](docs/verification.md#animation-and-platform-checks) | Both matched the same four original-player fields for all 81,412 ticks. The emulator test separately checks the first-run interface. |
 | Outcomes from the [browser port](https://github.com/kodycode/tt-battle-blitz-port/tree/d59b3822d91453d255cc046413d1a77c1bb3e8f5) | 274 gameplay checkpoints passed. Its clock is one millisecond early on 10,240 ticks compared with the original. |
-| [Versus tests](docs/verification.md#versus-checks) | All 196 ordered fighter pairings reached live combat with both powers active. Direct and private relay tests also played through full matches. These are comparisons within OpenBattleBlitz. |
+| [Versus tests](docs/verification.md#compare-complete-versus-matches) | All 196 pairings finished with matching results on four Windows and Linux builds and Android x86-64. Four full fights matched tick by tick on those paths and Android ARM64. Direct and relay play passed local tests. |
 | Separate tests with the original player’s sound enabled | The mixer matched all 14 measured loop periods and both volume fades. These tests cover repeat timing and level changes. |
 
 The controlled recordings supply the clock and inputs and disable original-player sound. A previous direct RGB comparison also matched every 600×400 stage pixel on the Windows bytecode path. The results cover these inputs and files. Hardware latency, the complete audio mix and ordinary play outside these recordings remain open.

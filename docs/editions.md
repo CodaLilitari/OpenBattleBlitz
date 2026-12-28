@@ -10,6 +10,7 @@
 | --- | --- | --- |
 | [The One Club's 2004 award record](https://www.oneclub.org/awards/theoneshow/-award/2829/teen-titans-battle-blitz/) | The Silver Pencil entry credits Pop & Co. in New York for Cartoon Network, entry `04048N`. The launch link points to `popandco.com/archive/titans`. | The [archived launch page](https://web.archive.org/web/20041102091202/http://popandco.com/archive/titans/) embeds `battleblitz.dcr`. The archive ties that filename to the English movie but cannot show which revision the judges saw. |
 | [Flashpoint catalog](https://flashpointarchive.org/view?id=d3066d95-68d8-4221-ade5-56d25dd13b53) | The English entry uses `battleblitz.dcr`. Its Brazilian Standard entry uses `battle_blitz/game.dcr` with the Titans playable. Brazilian Villains Edition uses `battle_blitz_ve/game.dcr` and offers either side. | The catalog suggests an earlier English counterpart to Standard. I have no matching English file or build ID. The two Brazilian movies have not been tested with this port. |
+| [Contemporary discussion, 30 June 2003](https://boards.straightdope.com/t/teen-titans-on-cartoon-network/185277/7) | Post 7 names Battle Blitz on Cartoon Network and describes playing it. This puts the game online by late June. | The post gives no roster, file identity or exact launch day. |
 | [Player recollection, part one](https://giantbomb.com/users/5128/articles/matty-memoirs-teen-titans-battle-blitz-part-1) and [part two](https://giantbomb.com/users/5128/articles/matty-memoirs-teen-titans-battle-blitz-part-2) | The writer remembers initially playing only Robin against four opponents and later gaining Raven and Plasmus, then the rest of the lineup. | This could reflect staged releases or availability settings. A recollection cannot identify the executable. |
 | Local selection code | The selection screen reads ten future-date member slots. The constructor fills each with member zero. Availability, unlocks and victories use separate tables. | Empty date slots fit a staged release. They do not identify any extra character, date or prototype. |
 
@@ -75,6 +76,38 @@ The reference ZIP has SHA-256 `ffdbd456c2cd38977202e910658f89bb8e3bbd37e0df67c37
 * A case-insensitive search of the decoded chunks found no name hit for Red X, Blackfire, Terra, Deathstroke, Speedy, Kid Flash, Aqualad, Bumblebee, Brother Blood, Mad Mod or Cheshire. The search accepts spaces, hyphens or underscores between words. It checks single-byte text and both UTF-16 byte orders. Faces in unnamed artwork and names assembled during execution can escape a text search.
 * Debug utilities for assets and class definitions remain. `Debug_BypassMenus` sets up Mammoth versus Robin. A script being present does not demonstrate that a player can invoke it. Gizmo's air punch has both a fighter definition and input handling.
 
+## Fighter availability after a win
+
+**An opponent can be unlocked and still unavailable.** The supplied movie starts with ten available players and ten available opponents. To separate availability from campaign progress, I ran each recording twice in a fresh engine. In the second run only, the probe clears one entry of `g.availableEnemies` immediately after the specified tick. It retains all the inputs, random seed, progress and other slots. The change lives in memory for that run.
+
+| Recording | Change after tick | First change to the opponent | First different picture | Unlocks after selection |
+|---|---|---|---|---|
+| `win_robin_vs_jinx` | 2,088, withhold Gizmo (slot 7) | 2,288, stays on Jinx instead of advancing to Gizmo | 2,299 | Control `1000011000`, experiment `1000010000` |
+| `unlock_chain_2` | 5,084, withhold Plasmus (slot 10) | 5,284, stays on Cinderblock instead of advancing to Plasmus | 5,295 | Both `1111111111` with `OPENALL` |
+
+The selection screen returned on ticks 2,289 and 5,285 respectively. In both experiments, the victory over the previous opponent still counted. The screen retained ten empty future-date entries. Checking just the picture would miss the first eleven ticks of the changed choice.
+
+For each engine, I compared the unmodified control windows (403 and 353 ticks) with the [instrumented Projector recordings](verification.md#compare-a-recorded-reference) on score frame, random state and stage hash. All matched. I ran the availability change only in the native bytecode and static engines. They agreed on both results. This supplies a mechanism that could explain part of the player recollection above. It cannot establish that the site used this mechanism or assign a release date to any fighter.
+
+### Reproduce the experiment
+
+Use the [same original scenarios and English package](verification.md#reproduce-the-checks) as for solo verification. Keep the scenario files byte-for-byte intact. The probe rejects other recordings, starts two fresh runs and prints one JSON object per invocation. A `null` difference means that field stayed equal throughout the measured window.
+
+```bash
+make BUILD_DIR="$B" "$B/bb_availability"
+for case in win_robin_vs_jinx unlock_chain_2; do
+    "$B/bb_availability" "$GAME_ZIP" "$SCENARIOS/$case.json"
+done
+
+# Optional local static build
+make BUILD_DIR="$B" GAME_ZIP="$GAME_ZIP" availability-static
+for case in win_robin_vs_jinx unlock_chain_2; do
+    "$B/bb_availability_static" "$GAME_ZIP" "$SCENARIOS/$case.json" --require-static
+done
+```
+
+The [source probe](../tools/probe_availability.cpp) checks both the dispatch mode and the unchanged progress fields. No command here modifies the original, saves, setup or player.
+
 ## Hidden keyboard sequences
 
 These are built into the supplied movie. The tests send actual key presses through the native input path with a 100 ms interval. Type the letters in succession, with less than a quarter second between presses. These checks use a fresh solo game. Versus accepts its own limited action set.
@@ -93,7 +126,10 @@ These are built into the supplied movie. The tests send actual key presses throu
 
 ## Independent projects
 
-* [kodycode's browser port](https://github.com/kodycode/tt-battle-blitz-port) translates the game into TypeScript and HTML5 Canvas. Its authors report 24 comparison scenarios. The original projector measurements and a comparison between ports should be counted separately.
+* [kodycode's browser port](https://github.com/kodycode/tt-battle-blitz-port) translates the game into TypeScript and HTML5 Canvas. Its authors report 24 comparison scenarios. The [trevortylerlee fork](https://github.com/trevortylerlee/tt-battle-blitz-port) had the same head commit, `d59b382`, when checked. It adds no independent build to this count.
+* [elangloi’s JavaScript port](https://github.com/elangloi/arcade/blob/23726086fccaff06359b113cad5b819d6f474e9c/battleblitz/README.md) includes a separate [two-player WebSocket mode](https://github.com/elangloi/arcade/blob/23726086fccaff06359b113cad5b819d6f474e9c/multiplayer/README.md) that pairs a Titan against a villain. At `2372608`, the public Git blob IDs and lengths for `battleblitz.dcr`, the shared cast and ten fighter casts match all twelve active Director files in the local English copy. I computed the blob IDs locally from the ZIP and compared them with repository metadata. The loader and Flash title are separate. This identifies the game data without claiming the two implementations behave identically.
+* [Play-Games](https://www.play-games.com/game/41200/teen-titans-battle-blitz.html) describes a custom browser version. The [wrapper](https://www.archive.play-games.com/games/swf/cn/teentitans/battle-blitz/index.html) references `dirplayer-polyfill.js` and `battleblitz-web-v3.dir`. Its Director file reported 9,120,537 bytes in an HTTP HEAD response. Only the HTML and headers were inspected. The size and filename cannot identify an earlier version.
+* [Ruffle5 release 1.000.038](https://github.com/TheUnwelcomed/RUFFLE5/releases/tag/1.000.038) reports reaching the fighter picker through DirPlayer on a homebrew PS5. The [Shockwave status log](https://github.com/TheUnwelcomed/RUFFLE5/blob/1811227c2e13faec7ee663ffe5cfca22dd8f67ed/STATUS.md) distinguishes PC probes from PS5 observations. I found no confirmation of a complete PS5 match or of a commercial PS5 edition. OpenBattleBlitz has no PS5 build.
 * [BigFive Studios' MSX V9968 port](https://bigfivestudios.itch.io/teen-titans-battle-blitz-msx) advertises ten fighters, five arenas, both Slade endings and local two-player Versus. The project page lists v1.0 and v1.1. The [v1.1 release notes](https://bigfivestudios.itch.io/teen-titans-battle-blitz-msx/devlog/1907639/update-v11-full-tiny9968-wondertang-trinity-msx-turbo-r-fs-a1gtst-hardware-compatibility) describe additional cartridge and MSX turbo R support. I have not run either version.
 * [Battle Blitz Redux](https://mugenfreeforall.com/topic/33530-teen-titans-battle-blitz-redux/) was a M.U.G.E.N. fan project announced by TheJMan on 9 August 2017. The author showed work on Robin and proposed Red X or Blackfire. I could not verify a finished build or playable guest from that thread. The proposal is independent of the 2003 roster.
 * [none24smu's extraction tools](https://github.com/none24smu/Teen-Titans-Battle-Blitz-Recomp) describe 375 Lingo scripts and a separate Flash site hub. This is preservation tooling. The hub is separate from the Shockwave fighting game.

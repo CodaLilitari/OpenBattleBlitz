@@ -162,7 +162,7 @@ The player requests an RGBA8888 surface. Without that request the emulator reduc
 
 ## Versus checks
 
-Versus is an extension of the native player. There is no multiplayer Projector recording to compare against. The [edition survey](editions.md) documents the ten original characters and hidden keyboard commands. The [Versus guide](versus.md) explains how to play with the four guests.
+Versus is an extension of the native player. There is no multiplayer Projector recording to compare against. The [edition survey](editions.md) documents the ten original characters and hidden keyboard commands. The [Versus guide](versus.md) explains how to play with the four guests. The [availability experiment](editions.md#fighter-availability-after-a-win) looks at the original solo selection screen separately.
 
 Start in the source tree on Linux. Set `B` to an external build directory without spaces, `GAME_ZIP` to your own copy, and `INSTALL_ROOT` to a local setup with both packs enabled. The network tests use loopback and temporary ports. The protocol and lobby tests in `net-tests` and `test` work without game data.
 
@@ -192,6 +192,47 @@ python3 tests/test_peers.py "$B/bb_room_tests" "$GAME_ZIP" \
 ```
 
 The gallery tool starts the original movie, waits 30 ticks and enters Versus through the title button. It saves [the menu](screenshots/versus-menu.png) at 600×400, then [the picker](screenshots/versus-roster.png), [Blackfire and Terra at tick 139](screenshots/versus-powers.png) and [Red X and Slade at tick 132](screenshots/versus-crossover.png) from the 1200×800 player output. The [two-player Android view](screenshots/android-versus.png) is a 1280×720 capture of the running emulator. All five show additions to the player. The [four original frames](#readme-screenshots) above use the stage before the player's menu overlays.
+
+### Compare complete Versus matches
+
+The source tests extend the [0.3.0 player](https://github.com/CodaLilitari/OpenBattleBlitz/tree/v0.3.0) with two optional modes. Use the current test sources for these commands. The release players do not need a patch.
+
+After the 139-tick opening, two deterministic input routines approach, block, jump, strike and use powers at different intervals. A run fails if a tick goes missing, the fighter identity changes, the fighters share a sprite channel, an active sprite loses its member or leaves the stage horizontally, a body falls below the floor, nobody takes damage or the fight fails to end with a consistent score within 12,500 ticks. Sprite checks measure the anchor, so a cape or effect can still extend past the edge.
+
+```bash
+# Build with your own original as in the section above.
+make -j2 BUILD_DIR="$B" GAME_ZIP="$GAME_ZIP" versus-tests versus-static-tests
+vm="$B/bb_versus_tests"
+compiled="$B/bb_versus_tests_static"
+
+# A quick first check. Blackfire vs Terra.
+"$vm" "$GAME_ZIP" --trace-pair 12 13 > "$B/vm-12-13.log"
+"$compiled" "$GAME_ZIP" --trace-pair 12 13 --require-static > "$B/static-12-13.log"
+python3 -B tests/compare_versus.py "$B/vm-12-13.log" "$B/static-12-13.log"
+
+# All 196 matches. Add a P1 number after --matches for a 14-fight batch.
+"$vm" "$GAME_ZIP" --matches > "$B/vm-matches.txt"
+python3 -B tests/compare_versus.py tests/versus-0.3.0.txt "$B/vm-matches.txt"
+"$compiled" "$GAME_ZIP" --matches --require-static > "$B/static-matches.txt"
+python3 -B tests/compare_versus.py "$B/vm-matches.txt" "$B/static-matches.txt"
+```
+
+The [0.3.0 baseline](../tests/versus-0.3.0.txt) records one row per match on the English reference data. It lets a single build detect a gameplay regression even when two current builds agree. The rows preserve this port's results. They contain only numbers and supply no independent evidence about the original single-player game. Keep the old baseline when intentionally changing the Versus rules, then document the first changed matchup and what caused it.
+
+The [comparator](../tests/compare_versus.py) prints JSON. Exit 0 means the records agree. Exit 1 reports the first differing pair and field. A summary has no tick-by-tick evidence, so its `firstDifference.tick` is `null`. Rerun that pair with `--trace-pair P1 P2` on both builds to find the first recorded tick and values. Exit 2 indicates unusable input, including incomplete batches, mismatched pair IDs, gaps, inconsistent timing or a broken checksum chain. The [data-free tests](../tests/test_versus_records.py) exercise all three outcomes.
+
+* A match row records P1, P2, arena, state at tick 139, elapsed ticks, rounds, active ticks, first damage tick, winner, each side's wins, final state, the running checksum of all tick states, and the smallest and largest active sprite x coordinates. The first four fields match `--matrix`. Winner IDs 1 and 2 indicate a seat, 3 a draw.
+* A trace prepends one line per tick with both input masks, round, phase, both health values and state checksum. The masks use punch 1, kick 2, left 4, right 8, down 16, up 32 and power 64. Tick 1 is the first completed update.
+
+On the English reference data, all 196 fights finished on Windows and Linux in both bytecode and compiled runs. The standalone x86-64 Android native binary also completed the full sweep. All 15 fields agreed for every pair. Each run covered 285,539 ticks, including 206,565 in active combat. A third round occurred 42 times. The active anchors stayed between x=60 and x=540. P1 won 137 matches and P2 won 59. The two seats use different input routines, so these counts cannot rank the fighters.
+
+Four complete traces agreed on the four desktop paths and both standalone Android native paths (x86-64 and ARM64 under QEMU). Robin vs Robin took 1,266 ticks, Blackfire vs Terra 1,177, Red X vs Slade 1,317 and Slade vs Red X 1,206. These 4,966 ticks per path check internal consistency, independently of the original single-player evidence.
+
+### Network conditions
+
+Two Linux release players joined the same local relay. With the HD pack on one side and original graphics on the other, both displayed Blackfire winning 2–0 against Terra. They started a rematch and returned to the suspended solo game. A separate room test diverged on purpose and stopped at tick 13.
+
+With three ticks of input delay, Linux vs Windows and Linux vs Android x86-64 also completed the same scripted 3,144-tick direct fight through a local proxy that varied delivery time and introduced periodic stalls. Each retained all 32 baseline observations and final checksum `3966727247`. The Android ARM64 and x86-64 test processes reproduced the baseline together with a longer test deadline for emulation. These are local checks of ordered input delivery. An internet match still depends on both connections, devices and routing.
 
 ## Sound loop checks
 

@@ -128,6 +128,17 @@ edition-probe: $(BUILD_DIR)/bb_edition_probe
 $(BUILD_DIR)/bb_edition_probe: $(CORE_OBJS_LINUX) tools/edition_probe.cpp
 	$(CXX) $(CXXFLAGS) $^ -o $@
 
+# Optional preservation experiment. Requires local game data and pinned inputs.
+AVAILABILITY_SOURCES := $(addprefix $(OBJ_LINUX)/platform/,scenario.o replay_trace.o) tools/probe_availability.cpp
+$(BUILD_DIR)/bb_availability: $(CORE_OBJS_LINUX) $(AVAILABILITY_SOURCES)
+	$(CXX) $(CXXFLAGS) $^ -o $@
+
+.PHONY: availability-static
+availability-static: static-linux-objects $(AVAILABILITY_SOURCES)
+	$(CXX) $(CXXFLAGS) $(filter-out $(OBJ_LINUX)/runtime/director_engine.o,$(CORE_OBJS_LINUX)) \
+		$(OBJ_LINUX)/runtime/director_engine_static.o $(OBJ_LINUX)/recomp_scripts.o \
+		$(AVAILABILITY_SOURCES) -o $(BUILD_DIR)/bb_availability_static
+
 $(BUILD_DIR)/bb_capture_versus: $(CORE_OBJS_LINUX) $(SETUP_LINUX) $(PLAYER_LINUX) tools/capture_versus.cpp
 	$(CXX) $(CXXFLAGS) $^ -pthread -o $@
 
@@ -278,6 +289,7 @@ test: $(BUILD_DIR)/bb_hub_tests $(BUILD_DIR)/bb_tests $(BUILD_DIR)/bb_hd_tests s
 	$(PYTHON) -B tests/test_hd.py $(BUILD_DIR)/bb_hd_tests
 	$(PYTHON) -B tests/test_editions.py
 	$(PYTHON) -B tests/test_verifier.py
+	$(PYTHON) -B tests/test_versus_records.py
 	$(PYTHON) -B tests/test_setup.py $(BUILD_DIR)/bb_setup
 
 clean:
