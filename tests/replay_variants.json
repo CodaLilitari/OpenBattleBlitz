@@ -1,0 +1,152 @@
+{
+  "schema": 2,
+  "source": "kodycode/tt-battle-blitz-port",
+  "revision": "d59b3822d91453d255cc046413d1a77c1bb3e8f5",
+  "archiveSha1": "b41c01eeedcef3c707decef5a52ffeff7de93dd5",
+  "contentSha1": "3e7c90520298a32c458860a784ac9a7a9d752367",
+  "provenance": "Local variations of the pinned inputs. State checkpoints and both stream digests are from the original Windows Projector. inputSha1 identifies the decoded native events.",
+  "cases": {
+    "robin_alt_seed": {
+      "sourceCase": "win_robin_vs_jinx",
+      "sha256": "29936fb6df704e257ada81e28a0edbe75db00546a0da342755232185f01a9af8",
+      "projectorStateSha256": "d6607f699af9ebcdcc33cac38fb2cb3665c662997f661d723f62c6c01887470d",
+      "projectorFramesSha256": "f95ec92c4f36d3d7ec5ef042fa47a69410cf8e755f1d49229914c4998d86a236",
+      "scenarioSha1": "18abfcdc69628c98b40f111fa1530515781b2f59",
+      "inputSha1": "43a49957302659599eee2abd33c40368844ef1e8",
+      "seed": 20261226,
+      "ticks": 2490,
+      "events": 539,
+      "checks": [
+        {
+          "tick": 1,
+          "frame": 1,
+          "ms": 33,
+          "rngState": 20261226
+        },
+        {
+          "tick": 648,
+          "frame": 725,
+          "ms": 21600,
+          "rngState": 1172941131
+        },
+        {
+          "tick": 1449,
+          "frame": 726,
+          "ms": 48300,
+          "rngState": 1680712124
+        },
+        {
+          "tick": 2490,
+          "frame": 886,
+          "ms": 83000,
+          "rngState": 1760251845
+        }
+      ]
+    },
+    "chain_alt_seed": {
+      "sourceCase": "unlock_chain_2",
+      "sha256": "44a15cc5f148b6128467cb3ebfe9b05f10a388b73438208e674ca9443063d3e1",
+      "projectorStateSha256": "784002d4b2628930f48893bdaa0e0c226fc296a46830ac731cfb468289e98eff",
+      "projectorFramesSha256": "772c98ad4e61392eb0ecc120bee61f30c20aa75b7e34380851bb2442b9f422e0",
+      "scenarioSha1": "d04160574e03e4aadd18e293e432e33e65a68bed",
+      "inputSha1": "0b4ead02c9708a7e4334a4be4f5ee53bc8c1db4e",
+      "seed": 37,
+      "ticks": 5436,
+      "events": 917,
+      "checks": [
+        {
+          "tick": 1,
+          "frame": 1,
+          "ms": 33,
+          "rngState": 37
+        },
+        {
+          "tick": 728,
+          "frame": 725,
+          "ms": 24266,
+          "rngState": 586153985
+        },
+        {
+          "tick": 1445,
+          "frame": 726,
+          "ms": 48166,
+          "rngState": 1977207707
+        },
+        {
+          "tick": 5436,
+          "frame": 726,
+          "ms": 181200,
+          "rngState": 2251271395
+        }
+      ]
+    },
+    "pause_by_key": {
+      "sourceCase": "menus_misc",
+      "sha256": "2008bcdbc862cf6b51d645329178158790d668d3fbddcc9619f4f6b3ea149331",
+      "projectorStateSha256": "39ad633026eeed2b72bd64a1b363cca4f62edb1119cb053b220d4b327a21077f",
+      "projectorFramesSha256": "72f10d7e24218df8612269ef62a3746395e59fd9d8c96489abdbde1716050443",
+      "scenarioSha1": "e6d860aa631e33611a69be235f4a4554acd9d3ad",
+      "inputSha1": "896b78248c6aa5105e3f922e8443491bc0e3417e",
+      "seed": 12345,
+      "ticks": 3000,
+      "events": 56,
+      "checks": [
+        {
+          "tick": 1282,
+          "frame": 726,
+          "ms": 42733,
+          "rngState": 63536480
+        },
+        {
+          "tick": 1298,
+          "frame": 726,
+          "ms": 43266,
+          "rngState": 3971030
+        },
+        {
+          "tick": 3000,
+          "frame": 726,
+          "ms": 100000,
+          "rngState": 2682587178
+        }
+      ]
+    },
+    "short_taps": {
+      "sourceCase": "summons_robin",
+      "sha256": "b7fb884b48953cbc7a72f6590c65f075deb8dfaf23aa3fd040992945fc1eb0e3",
+      "projectorStateSha256": "840a084eb647a3a76d59d4172dfd7b5cdb016259f1f28ed10d1d867070bb69c9",
+      "projectorFramesSha256": "e3117943fcb0c7f226b5ac865f77c6267be3067781ec2e9b78937093312a47aa",
+      "scenarioSha1": "152e9b8113ca454154ca6bc3eb89b0c4e3342983",
+      "inputSha1": "4ea5522a0178b354ca36361d88c6f418e98d8f87",
+      "seed": 12345,
+      "ticks": 2152,
+      "events": 125,
+      "checks": [
+        {
+          "tick": 669,
+          "frame": 726,
+          "ms": 22300,
+          "rngState": 63536480
+        },
+        {
+          "tick": 826,
+          "frame": 726,
+          "ms": 27533,
+          "rngState": 4202827865
+        },
+        {
+          "tick": 1243,
+          "frame": 726,
+          "ms": 41433,
+          "rngState": 2534244421
+        },
+        {
+          "tick": 2152,
+          "frame": 726,
+          "ms": 71733,
+          "rngState": 3686856843
+        }
+      ]
+    }
+  }
+}

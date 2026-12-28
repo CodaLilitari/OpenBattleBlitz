@@ -289,6 +289,7 @@ test: $(BUILD_DIR)/bb_hub_tests $(BUILD_DIR)/bb_tests $(BUILD_DIR)/bb_hd_tests s
 	$(PYTHON) -B tests/test_hd.py $(BUILD_DIR)/bb_hd_tests
 	$(PYTHON) -B tests/test_editions.py
 	$(PYTHON) -B tests/test_verifier.py
+	$(PYTHON) -B tests/test_replay_variants.py
 	$(PYTHON) -B tests/test_versus_records.py
 	$(PYTHON) -B tests/test_setup.py $(BUILD_DIR)/bb_setup
 

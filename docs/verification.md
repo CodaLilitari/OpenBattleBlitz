@@ -56,6 +56,37 @@ For each stream, hash the concatenation of one ASCII line per tick, in order, in
 
 The normal runner checks both digests and gameplay checkpoints. Schema 1 files remain usable for older checkpoint-only tests. A digest failure alone has `firstDifference.tick` set to null. To locate the exact tick, add a matching per-tick trace using `--against`. A checkpoint failure identifies the first failed observation, which may be later than the cause.
 
+### Reproduce the four extra recordings
+
+The [generator](../tools/make_replay_variants.py) starts with four of the unmodified inputs above. It checks their exact bytes and verifies the generated inputs against the files we used with the original Windows Projector. Use the current source checkout for this step. `bb_headless` from the [0.3.0 release](https://github.com/CodaLilitari/OpenBattleBlitz/releases/tag/v0.3.0) works with these inputs. The output directories must be new.
+
+```bash
+python3 -B tools/make_replay_variants.py "$SCENARIOS" "$REPORT/inputs-extra"
+python3 -B tools/run_replays.py "$B/bb_headless" "$GAME_ZIP" "$REPORT/inputs-extra" "$REPORT/vm-extra" \
+  --manifest tests/replay_variants.json
+
+# Optional private static build
+python3 -B tools/run_replays.py "$B/bb_headless_static" "$GAME_ZIP" "$REPORT/inputs-extra" "$REPORT/static-extra" \
+  --manifest tests/replay_variants.json --static
+python3 -B tools/verify_replay.py "$REPORT/static-extra" --against "$REPORT/vm-extra" \
+  --expect tests/replay_variants.json
+```
+
+The [extra manifest](../tests/replay_variants.json) checks 13,078 ticks and 15 selected Projector states. These 15 checks are separate from the 274 browser observations. Only the decoded input ID comes from the port. The expected state and picture digests come from the archived Projector runs. The original 26 scenarios remain the default.
+
+The table compares **two original-player recordings per row**, before and after the indicated input change. Tick numbers identify the first change in each channel. The clock stayed equal throughout. The first change in each stage hash also appeared in the corresponding RGB digest.
+
+| Variant and source | Change | Random state | Stage picture | Score frame |
+|---|---|---:|---:|---:|
+| `robin_alt_seed` from `win_robin_vs_jinx` | Seed 20261226 | 1 | 648 | 1,449 |
+| `chain_alt_seed` from `unlock_chain_2` | Seed 37 | 1 | 728 | 1,445 |
+| `pause_by_key` from `menus_misc` | Replace the Resume click with P | 1,298 | 1,282 | Unchanged |
+| `short_taps` from `summons_robin` | Press and release 55 times within one tick per tap, at offsets of 3 and 24 ms | 826 | 669 | 1,243 |
+
+The two seed changes moved the final score frame from 204 to 886 and 726 respectively. Resuming with P changed the picture 16 ticks before the random states diverged. A score-frame comparison alone would miss that input change entirely.
+
+At 0.3.0 we compared all 30 recordings against eight headless runners. These comprised the Windows and Linux bytecode and static builds, both distributed desktop runners and the two Android native runners. All eight matched the four original-player fields on 81,412 ticks apiece. They share a single set of 30 recordings. Original sound was disabled in this set.
+
 ### Compare a recorded reference
 
 Use a separate run or a directory of same-named traces. For an original recording, follow the [upstream capture procedure](https://github.com/kodycode/tt-battle-blitz-port/blob/d59b3822d91453d255cc046413d1a77c1bb3e8f5/docs/VERIFICATION.md) with the exact input, a fresh Projector process, the scenario seed, the harness's virtual time and sound disabled. Preserve the unaltered log, source identities and PNGs in private external storage for the comparison. Start at the movie's first score cycle. Keep the same tick numbers and let both RNGs advance without intervention.
@@ -134,7 +165,7 @@ The Android headless and setup probes use the same NDK core objects as the playe
 - `make BUILD_DIR="$B" sdl-tests` runs a Linux test with two virtual gamepads, covering taps, simultaneous inputs, a keyboard holding the same action, focus changes and unplugging the current pad. It skips the virtual failover test if physical joysticks are present.
 - `make BUILD_DIR="$B" test` exercises the shared tick scheduler. Events that arrive during a short stall wait for their own deadlines. When the next frame is over seven frame periods late, the schedule resumes from the current wall time. The test also checks that muted audio advances and that switching to silent timing preserves loops and the remaining duration of effects.
 
-The local verification used four additional controlled recordings outside the pinned manifest. Repeating the Robin and chain 2 recordings with seeds 20261226 and 37 changed both endings. Replacing Resume with P resumed on tick 1,282. Moving 55 key releases to the press tick exercised 21 ms taps. All four native paths matched the original score frame, virtual clock, RNG state and stage hashes on the 13,078 additional ticks. Simulated input tests exercise the native controls separately. Those simulations cannot establish hardware response time or how the game feels to play.
+Simulated input checks exercise the native controls separately from the [recorded inputs](#reproduce-the-four-extra-recordings). They leave physical response time and controller feel unmeasured.
 
 ### Does sound playback change the replay?
 
@@ -224,7 +255,7 @@ The [comparator](../tests/compare_versus.py) prints JSON. Exit 0 means the recor
 * A match row records P1, P2, arena, state at tick 139, elapsed ticks, rounds, active ticks, first damage tick, winner, each side's wins, final state, the running checksum of all tick states, and the smallest and largest active sprite x coordinates. The first four fields match `--matrix`. Winner IDs 1 and 2 indicate a seat, 3 a draw.
 * A trace prepends one line per tick with both input masks, round, phase, both health values and state checksum. The masks use punch 1, kick 2, left 4, right 8, down 16, up 32 and power 64. Tick 1 is the first completed update.
 
-On the English reference data, all 196 fights finished on Windows and Linux in both bytecode and compiled runs. The standalone x86-64 Android native binary also completed the full sweep. All 15 fields agreed for every pair. Each run covered 285,539 ticks, including 206,565 in active combat. A third round occurred 42 times. The active anchors stayed between x=60 and x=540. P1 won 137 matches and P2 won 59. The two seats use different input routines, so these counts cannot rank the fighters.
+On the English reference data, all 196 fights finished on Windows and Linux in both bytecode and compiled runs. Both standalone Android binaries also completed all 196 matches, x86-64 directly and ARM64 under QEMU. A continuous Linux run reproduced the combined per-fighter batches. All 15 fields agreed for every pair. Each run covered 285,539 ticks, including 206,565 in active combat. A third round occurred 42 times. The active anchors stayed between x=60 and x=540. P1 won 137 matches and P2 won 59. The two seats use different input routines, so these counts cannot rank the fighters.
 
 Four complete traces agreed on the four desktop paths and both standalone Android native paths (x86-64 and ARM64 under QEMU). Robin vs Robin took 1,266 ticks, Blackfire vs Terra 1,177, Red X vs Slade 1,317 and Slade vs Red X 1,206. These 4,966 ticks per path check internal consistency, independently of the original single-player evidence.
 
