@@ -8,9 +8,14 @@
 
 namespace bb::versus::art_test {
 
+struct InkRows {
+    int top=0, bottom=-1;
+    int height() const { return bottom-top+1; }
+};
+
 // Check the final keyed bitmap and the separately sampled HD alpha.
 // A detached arm can occupy only a handful of pixels in the throw poses.
-inline bool connected(const BitmapData& b, int scale) {
+inline bool connected(const BitmapData& b, int scale, InkRows& rows) {
     const int w=b.width*scale, h=b.height*scale;
     const auto& pixels=scale==1?b.pixels:b.texture->pixels;
     if (w<1 || h<1 || pixels.size()!=size_t(w)*h) return false;
@@ -19,6 +24,8 @@ inline bool connected(const BitmapData& b, int scale) {
     for (int i=0;i<w*h;++i) {
         if (scale==1 ? (pixels[i]&0xffffffu)==b.keyColorRGB : (pixels[i]>>24)<50) continue;
         if (i%w==0 || i%w==w-1 || i<w || i>=(h-1)*w) return false;
+        if (!count) rows.top=i/w;
+        rows.bottom=i/w;
         ink[i]=1;
         first=i;
         ++count;
@@ -55,7 +62,9 @@ inline bool check(const GameData& game) {
     Wardrobe w;
     constexpr std::array<const char*,4> rigs{"robin","starfire","jinx","cyborg"};
     constexpr std::array<int,4> expected{41,23,34,52};
-    int total=0, masks=0;
+    int total=0, masks=0, stances=0;
+    auto robin=game.findMemberByName("robin_stand_01");
+    if (!robin || !robin->bitmap || robin->height<=0) return false;
     std::array<int,4> height{};
     for (int id=RedX;id<=Slade;++id) {
         int slot=id-RedX;
@@ -95,13 +104,29 @@ inline bool check(const GameData& game) {
                 return false;
             }
             for (auto variant:{one,two}) for (int scale:{1,2}) {
-                if (!connected(*variant->bitmap,scale)) {
+                InkRows ink;
+                if (!connected(*variant->bitmap,scale,ink)) {
                     std::cerr<<"Disconnected, clipped or empty art for "<<name<<" at "<<scale
                              <<"x, alternate "<<(variant==two)<<"\n";
                     return false;
                 }
+                bool standing=name==label+"_stand_01";
+                if (standing && variant==one && scale==1) height[slot]=ink.height();
+                if (id!=Slade || (!standing && name!="cyborg_stand_alt_01")) continue;
+                // Measure painted rows, so adding transparent padding cannot
+                // make Slade taller. Check the boots relative to the movie's
+                // registration point in both palettes and both pose banks.
+                ++stances;
+                int boots=ink.bottom-scale*variant->regY;
+                int ground=scale*(m->height-1-m->regY);
+                if (ink.height()*4<5*scale*robin->height || ink.height()<=scale*m->height ||
+                    boots<ground-2*scale || boots>ground+2*scale) {
+                    std::cerr<<"Slade stance mismatch on "<<name<<" at "<<scale
+                             <<"x, alternate "<<(variant==two)<<", painted height "
+                             <<ink.height()<<", feet "<<boots<<", ground "<<ground<<"\n";
+                    return false;
+                }
             }
-            if (name==label+"_stand_01") height[slot]=one->height;
         }
         if (moves!=expected[slot] || stills!=1 || alts!=(id==Slade?26:0)) {
             std::cerr<<label<<" has "<<moves<<" poses, "<<stills<<" picker figures and "
@@ -113,12 +138,9 @@ inline bool check(const GameData& game) {
             face->width!=100 || face->height!=52 || face->bitmap->pixels==mirror->bitmap->pixels ||
             face->bitmap->texture->pixels==mirror->bitmap->texture->pixels) return false;
         total+=moves;
-        std::cout<<roster[id].name<<" poses "<<moves<<", stance height "<<height[slot]<<"\n";
+        std::cout<<roster[id].name<<" poses "<<moves<<", painted stance height "<<height[slot]<<"\n";
     }
-    auto robin=game.findMemberByName("robin_stand_01");
-    auto cyborg=game.findMemberByName("cyborg_stand_01");
-    if (!masks || !robin || !cyborg || !height[0] || !height[1] || !height[2] ||
-        height[3]*4<robin->height*5 || height[3]<=cyborg->height ||
+    if (stances!=8 || !masks || !height[0] || !height[1] || !height[2] ||
         height[3]<=*std::max_element(height.begin(),height.end()-1)) return false;
     std::cout<<total<<" poses, 4 standing figures and 4 portraits, both palettes and sizes. "
              <<masks<<" damage masks excluded.\n";
