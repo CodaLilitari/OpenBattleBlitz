@@ -1455,9 +1455,9 @@ void Stage::drawSprite(const SpriteChannel& s, const IRect& clip) {
     }
 }
 
-void Stage::render() {
-    refreshAllRects();
-    std::vector<SpriteChannel> dressed;
+Stage::Projection Stage::project() const {
+    Projection shown;
+    auto& dressed = shown.dressed;
     if (costume_) {
         for (int ch=1; ch<=kChannelCount; ++ch) {
             const auto& src = channels_[ch];
@@ -1476,12 +1476,87 @@ void Stage::render() {
             dst.refreshRect();
         }
     }
-    std::array<const SpriteChannel*, kChannelCount+1> projection{};
-    for (auto& s : dressed) projection[s.spriteNum] = &s;
-    for (int ch=1; ch<=kChannelCount; ++ch) {
-        if (!projection[ch]) projection[ch] = &channels_[ch];
-        syncChannel(ch, *projection[ch]);
+    for (int ch=1; ch<=kChannelCount; ++ch) shown.at[ch] = &channels_[ch];
+    for (const auto& s : dressed) shown.at[s.spriteNum] = &s;
+    return shown;
+}
+
+std::vector<const SpriteChannel*> Stage::Projection::drawOrder() const {
+    std::vector<const SpriteChannel*> order;
+    order.reserve(64);
+    for (int ch = 1; ch <= kChannelCount; ++ch) {
+        const auto& s = *at[ch];
+        if (s.visible && s.isPresent()) order.push_back(&s);
     }
+    std::sort(order.begin(), order.end(), [](const SpriteChannel* a, const SpriteChannel* b) {
+        if (a->locZ != b->locZ) return a->locZ < b->locZ;
+        return a->spriteNum < b->spriteNum;
+    });
+    return order;
+}
+
+std::vector<uint8_t> Stage::coverage(int depth, const IRect& wanted, bool hd) const {
+    const IRect area{std::clamp(wanted.left, 0, width_), std::clamp(wanted.top, 0, height_),
+                     std::clamp(wanted.right, 0, width_), std::clamp(wanted.bottom, 0, height_)};
+    if (area.empty()) return {};
+    const int zoom = displayScale(hd);
+    const int w = (area.right - area.left) * zoom, h = (area.bottom - area.top) * zoom;
+    std::vector<uint8_t> result(size_t(w) * h);
+    const auto shown = project();
+    const auto order = shown.drawOrder();
+
+    // Paint the same sprites over black, then over white. An opaque pixel comes
+    // out the same both times and a clear one keeps the whole difference.
+    if (!probe_) probe_ = std::make_unique<Stage>();
+    auto& probe = *probe_;
+    probe.game_ = game_;
+    probe.width_ = width_;
+    probe.height_ = height_;
+    probe.scale_ = hd ? scale_ : 1;
+    probe.fb_.resize(fb_.size());
+    if (probe.scale_ > 1) {
+        probe.artwork_.resize(artwork_.size());
+        probe.covered_.resize(covered_.size());
+    }
+    constexpr uint32_t dark = 0xFF000000u, light = 0xFFFFFFFFu;
+    auto opacity = [](uint32_t onDark, uint32_t onLight) {
+        int clear = 0;
+        for (int shift : {16, 8, 0})
+            clear = std::max(clear, int((onLight >> shift) & 255u) - int((onDark >> shift) & 255u));
+        return uint8_t(255 - clear);
+    };
+    const size_t stride = size_t(width_) * zoom;
+    std::vector<uint32_t> first(result.size());
+    for (uint32_t ground : {dark, light}) {
+        for (int y = area.top; y < area.bottom; ++y) {
+            const size_t row = size_t(y) * width_;
+            std::fill(&probe.fb_[row + area.left], &probe.fb_[row] + area.right, ground);
+            if (probe.scale_ > 1)
+                std::fill(&probe.covered_[row + area.left], &probe.covered_[row] + area.right, uint8_t(0));
+        }
+        for (const auto* s : order)
+            if (s->locZ >= depth) probe.drawSprite(*s, area);
+        for (int y = area.top; y < area.bottom; ++y) for (int x = area.left; x < area.right; ++x) {
+            const size_t from = size_t(y) * width_ + x;
+            const size_t to = size_t(y - area.top) * zoom * w + size_t(x - area.left) * zoom;
+            const bool fine = probe.scale_ > 1 && probe.covered_[from];
+            const uint32_t plain = probe.fb_[from];
+            if (!fine && ground == light && plain == light && first[to] == dark) continue;
+            for (int dy = 0; dy < zoom; ++dy) for (int dx = 0; dx < zoom; ++dx) {
+                const uint32_t px = fine ? probe.artwork_[(size_t(y) * zoom + dy) * stride + size_t(x) * zoom + dx] : plain;
+                const size_t at = to + size_t(dy) * w + dx;
+                if (ground == dark) first[at] = px;
+                else result[at] = opacity(first[at], px);
+            }
+        }
+    }
+    return result;
+}
+
+void Stage::render() {
+    refreshAllRects();
+    const auto shown = project();
+    for (int ch=1; ch<=kChannelCount; ++ch) syncChannel(ch, *shown.at[ch]);
     syncFilmLoops();
     if (stagePalette_ != drawnPalette_) {
         if (!drawnPalette_.empty()) invalidateStage();
@@ -1498,17 +1573,7 @@ void Stage::render() {
     }
     if (lastRegion_.empty()) return;
 
-    std::vector<const SpriteChannel*> visibleList;
-    visibleList.reserve(64);
-    for (int ch = 1; ch <= kChannelCount; ++ch) {
-        const auto& s = *projection[ch];
-        if (s.visible && s.isPresent()) visibleList.push_back(&s);
-    }
-    std::sort(visibleList.begin(), visibleList.end(), [](const SpriteChannel* a, const SpriteChannel* b) {
-        if (a->locZ != b->locZ) return a->locZ < b->locZ;
-        return a->spriteNum < b->spriteNum;
-    });
-
+    const auto visibleList = shown.drawOrder();
     std::vector<IRect> bounds(visibleList.size());
     for (size_t i = 0; i < visibleList.size(); ++i) {
         LRect q = visibleList[i]->computeRect();

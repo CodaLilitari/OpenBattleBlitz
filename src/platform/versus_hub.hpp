@@ -28,7 +28,8 @@ private:
     uint64_t now_=0;
     unsigned pulse_=0;
     uint8_t held_[2]{},alternate_[2]{},buffer_[2]{};
-    std::vector<uint32_t> surface_;
+    uint8_t ready_[2]{};   // display ticks left in each power gauge's flash
+    std::vector<uint32_t> surface_,under_;
     Wardrobe picker_;
     std::array<std::vector<Color>,FighterCount+1> nameplates_;
 

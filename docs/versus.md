@@ -39,7 +39,7 @@ The ten original fighters use the game's movement and attacks. The Power button 
 | Terra | Jinx | **Fault Line** marks where the opponent was standing. Jump or move away before the eruption on its 16th tick. | 120 ticks / 4 s |
 | Slade | Cyborg | **Iron Rush** briefly raises defense, closes the gap and throws a punch. | 100 ticks / 3.33 s |
 
-Press Power while standing or walking when the thin bar below your health is full. Release it between attempts. It cannot cancel a hit reaction, recovery, jump or block. The guests share the base fighters' underlying attacks, sound banks and computer behavior. Balance and AI tuning are still experimental.
+The gauge beside your portrait carries the move's name. It fills while the power recharges, flashes when it is ready and stays lit until you use it. Press Power while standing or walking when the gauge is lit. Release it between attempts. It cannot cancel a hit reaction, recovery, jump or block. The guests share the base fighters' underlying attacks, sound banks and computer behavior. Balance and AI tuning are still experimental.
 
 The guests use the same tight face crop as the original ten fighters. Their costumes follow individual poses in the installed movie. You can see Red X's scalloped cape and gauntlets turn as he punches, Blackfire float in Starfire's stance and Terra's hair trail behind her as she runs. Slade stands taller, with longer armored legs and heavier shoulder plates. His artwork changes his silhouette. The collision masks, reach and timing still come from Cyborg.
 

@@ -54,6 +54,7 @@ Hub::Hub(const GameData& game,bool mobile,std::shared_ptr<const ui::narrow::Book
 
 void Hub::reset() {
     held_[0]=held_[1]=alternate_[0]=alternate_[1]=buffer_[0]=buffer_[1]=0;
+    ready_[0]=ready_[1]=0;
     pressed_=-1;
     side_=choice_[0]=choice_[1]=0;
     confirm_=false;
@@ -267,9 +268,17 @@ void Hub::tick(uint64_t now) {
     if (done_ || (confirm_ && !room_.online())) return;
     const auto before=room_.phase();
     const bool sample=room_.sampling();
+    const auto fight=room_.fight();
+    int waiting[2]{};
+    for (int i=0;i<2;++i) {
+        if (ready_[i]) --ready_[i];
+        if (fight) waiting[i]=fight->state().side[i].recharge;
+    }
     room_.tick(held_[0]|alternate_[0]|buffer_[0],held_[1]|alternate_[1]|buffer_[1],now);
     if (sample) buffer_[0]=buffer_[1]=0;
     if (before!=room_.phase()) reset();
+    else if (fight && fight==room_.fight() && fight->state().phase==2)
+        for (int i=0;i<2;++i) if (waiting[i] && !fight->state().side[i].recharge) ready_[i]=15;
 }
 
 } // namespace bb::versus

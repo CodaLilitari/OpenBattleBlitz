@@ -177,6 +177,29 @@ int main(int argc,char** argv) {
             check(room().fight()->state().side[0].fx==1,"C fires even on a short tap");
             key(4);
             check(room().fight()->state().side[1].fx==1,"H fires on the other seat");
+            // Both of these powers belong under the fighters. No streak or
+            // mark may touch a body or a hit.
+            for (int i=0;i<4;++i) pump();
+            for (bool hd:{false,true}) {
+                const auto& stage=room().fight()->stage();
+                const auto& side=room().fight()->state().side;
+                const IRect floor{0,70,600,400};
+                const auto shown=ui.pixels(vm,hd);
+                const auto& movie=stage.displayBuffer(hd);
+                const int scale=stage.displayScale(hd);
+                const auto cover=stage.coverage(std::min(stage.sprite(side[0].channel).locZ,
+                                                         stage.sprite(side[1].channel).locZ),floor,hd);
+                int bodies=0,painted=0;
+                for (size_t i=0;i<cover.size();++i) {
+                    const size_t at=i+size_t(70*scale)*600*scale;
+                    if (cover[i]==255) {
+                        ++bodies;
+                        if (shown[at]!=movie[at]) throw std::runtime_error("power effect drawn over a fighter");
+                    } else painted+=shown[at]!=movie[at];
+                }
+                check(side[0].fx && side[1].fx && bodies>9000*scale*scale && painted>2500*scale*scale,
+                      "both powers visible behind the fighters");
+            }
             // P2 uses distinct keyboard and pad codes and P1 can use
             // either C or a trigger. Release just one contributor.
             auto held=[&](int seat,int bit) {
@@ -201,6 +224,17 @@ int main(int argc,char** argv) {
             check(!ui.versusPlaying() && room().frames()==tick,"P pauses local mode");
             key(53);
             check(ui.versusPlaying() && room().frames()>tick,"resume");
+            // The gauge is dark at its far end while charging. It flashes on
+            // the tick the power returns, then stays lit.
+            auto gauge=[&] { return ui.pixels(vm,false)[9*600+230]; };
+            check(room().fight()->state().side[0].recharge>20 && gauge()==0xff20260a,"gauge still charging");
+            while (room().fight()->state().side[0].recharge) pump();
+            const auto lit=gauge();
+            bool flashed=false;
+            for (int i=0;i<16;++i) { flashed|=gauge()!=lit; pump(); }
+            const auto steady=gauge();
+            check(flashed && lit!=0xff20260a && steady!=0xff20260a,"gauge flashes when the power returns");
+            for (int i=0;i<8;++i) { pump(); if (gauge()!=steady) throw std::runtime_error("gauge kept flashing"); }
             key(53); key(125);key(36);
             check(ui.versus() && room().phase()==Phase::Closed,"leave match confirmation");
             key(53);

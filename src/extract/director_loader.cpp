@@ -56,8 +56,9 @@ std::string normalizeLineBreaks(const uint8_t* d, size_t n) {
 std::map<int, std::vector<uint8_t>> readPeResources(const std::vector<uint8_t>& d, uint32_t wantType) {
     std::map<int, std::vector<uint8_t>> out;
     if (d.size() < 0x40 || d[0] != 0x4D || d[1] != 0x5A) return out;
-    uint32_t pe = leU32(d.data(), 0x3C);
-    if (pe + 24 > d.size() || leU32(d.data(), pe) != 0x4550u) return out;
+    // Compare without adding. A damaged offset near 2^32 would wrap past the check.
+    const uint32_t pe = leU32(d.data(), 0x3C);
+    if (pe > d.size() - 24 || leU32(d.data(), pe) != 0x4550u) return out;
     uint16_t nSec = leU16(d.data(), pe + 6);
     uint16_t optSz = leU16(d.data(), pe + 20);
     int64_t rsrcVa = -1, rsrcRaw = -1;
@@ -75,12 +76,12 @@ std::map<int, std::vector<uint8_t>> readPeResources(const std::vector<uint8_t>& 
     if (rsrcVa < 0 || rsrcRaw < 0) return out;
 
     struct DirEnt { uint32_t id; bool named; uint32_t ptr; };
-    auto readDir = [&](uint32_t off) -> std::vector<DirEnt> {
+    auto readDir = [&](uint32_t off, uint32_t most = 0xFFFFFFFFu) -> std::vector<DirEnt> {
         std::vector<DirEnt> res;
         size_t base = static_cast<size_t>(rsrcRaw) + off;
         if (base + 16 > d.size()) return res;
         uint32_t n = uint32_t(leU16(d.data(), base + 12)) + uint32_t(leU16(d.data(), base + 14));
-        for (uint32_t k = 0; k < n; ++k) {
+        for (uint32_t k = 0; k < std::min(n, most); ++k) {
             size_t eo = base + 16 + size_t(k) * 8;
             if (eo + 8 > d.size()) break;
             uint32_t id = leU32(d.data(), eo);
@@ -104,13 +105,14 @@ std::map<int, std::vector<uint8_t>> readPeResources(const std::vector<uint8_t>& 
 
     for (const auto& idEnt : readDir(typeSub)) {
         if (idEnt.named) continue;
+        // The tree is type, name, language, then data. Take the first language
+        // and go no deeper, since a damaged folder can point back at itself.
         uint32_t ptr = idEnt.ptr;
-        while (ptr & 0x80000000u) {
-            auto langs = readDir(ptr & 0x7FFFFFFFu);
-            if (langs.empty()) break;
+        if (ptr & 0x80000000u) {
+            auto langs = readDir(ptr & 0x7FFFFFFFu, 1);
+            if (langs.empty() || (langs[0].ptr & 0x80000000u)) continue;
             ptr = langs[0].ptr;
         }
-        if (ptr & 0x80000000u) continue;
         size_t dataEnt = static_cast<size_t>(rsrcRaw) + ptr;
         if (dataEnt + 8 > d.size()) continue;
         uint32_t rva = leU32(d.data(), dataEnt);
@@ -519,9 +521,9 @@ void decodeFieldMember(const uint8_t* spec, size_t specLen,
         out.height = out.textData.boxBottom - out.textData.boxTop;
     }
     if (stxt && stxt->size() >= 12) {
-        uint32_t hdr = beU32(stxt->data(), 0);
-        uint32_t textLen = beU32(stxt->data(), 4);
-        if (hdr + textLen <= stxt->size()) {
+        const size_t hdr = beU32(stxt->data(), 0);
+        const size_t textLen = beU32(stxt->data(), 4);
+        if (hdr <= stxt->size() && textLen <= stxt->size() - hdr) {
             out.textData.text = normalizeLineBreaks(stxt->data() + hdr, textLen);
             size_t p = hdr + textLen;
             if (p + 2 <= stxt->size()) {
@@ -550,6 +552,7 @@ struct LingoLitParser {
     const std::string& s;
     size_t i = 0;
     bool ok = true;
+    int depth = 0;
 
     void ws() {
         while (i < s.size() && (s[i] == ' ' || s[i] == '\t' || s[i] == '\n' || s[i] == '\r' || s[i] == '\v' || s[i] == '\f')) ++i;
@@ -574,7 +577,10 @@ struct LingoLitParser {
         if (i >= s.size()) { ok = false; return {v, ""}; }
         char c = s[i];
         if (c == '[') {
+            if (depth >= 64) { ok = false; return {v, ""}; }
+            ++depth;
             v = parseList();
+            --depth;
             return {v, ""};
         }
         if (c == '"') {
@@ -745,8 +751,8 @@ DecodedScore decodeScoreChunk(const std::vector<uint8_t>& d, NameFn nameOf, int 
     if (d.size() < 24) return out;
     uint32_t entryCount = beU32(d.data(), 12);
     size_t offBase = 24;
-    size_t dataBase = offBase + size_t(entryCount + 1) * 4;
-    if (dataBase > d.size()) return out;
+    if (entryCount >= (d.size() - offBase) / 4) return out;
+    size_t dataBase = offBase + (size_t(entryCount) + 1) * 4;
 
     std::vector<std::pair<const uint8_t*, size_t>> ents(entryCount);
     for (uint32_t i = 0; i < entryCount; ++i) {
@@ -761,12 +767,14 @@ DecodedScore decodeScoreChunk(const std::vector<uint8_t>& d, NameFn nameOf, int 
 
     const uint8_t* e0 = ents[0].first;
     size_t e0Len = ents[0].second;
-    int frameCount = static_cast<int>(beU32(e0, 8));
+    // Every frame takes at least its own two-byte length.
+    int frameCount = static_cast<int>(std::min<size_t>(beU32(e0, 8), e0Len / 2));
     out.frameCount = frameCount;
     uint16_t recSize = beU16(e0, 14);
     uint16_t numChannels = beU16(e0, 16);
     const int mainChannels = 6;
-    if (recSize < 36 || numChannels <= mainChannels) return out;
+    // Director 8 stores 48-byte records for up to a thousand sprite channels.
+    if (recSize < 36 || recSize > 256 || numChannels <= mainChannels || numChannels > 2048) return out;
 
     // Intervals & behaviors
     std::unordered_map<uint32_t, std::vector<BehaviorRef>> intervalBehaviors;
@@ -816,6 +824,7 @@ DecodedScore decodeScoreChunk(const std::vector<uint8_t>& d, NameFn nameOf, int 
     size_t pos = 20;
     for (int f = 1; f <= frameCount && pos + 2 <= e0Len; ++f) {
         uint16_t len = beU16(e0, pos);
+        if (len < 2) break;
         size_t end = std::min(e0Len, pos + len);
         pos += 2;
         while (pos + 4 <= end) {
@@ -1059,8 +1068,8 @@ void parseLscr(const std::vector<uint8_t>& b, const std::vector<std::string>& na
         h.nameId = beU16(b.data(), o);
         h.name = getName(static_cast<uint16_t>(h.nameId));
         h.lowerName = toLower(h.name);
-        uint32_t clen = beU32(b.data(), o + 4);
-        uint32_t coff = beU32(b.data(), o + 8);
+        const size_t clen = beU32(b.data(), o + 4);
+        const size_t coff = beU32(b.data(), o + 8);
         uint16_t argc = beU16(b.data(), o + 12);
         uint32_t argoff = beU32(b.data(), o + 14);
         uint16_t locc = beU16(b.data(), o + 18);
@@ -1071,7 +1080,7 @@ void parseLscr(const std::vector<uint8_t>& b, const std::vector<std::string>& na
         for (uint16_t l = 0; l < locc && locoff + size_t(l + 1) * 2 <= b.size(); ++l) {
             h.localNames.push_back(getName(beU16(b.data(), locoff + size_t(l) * 2)));
         }
-        if (coff + clen <= b.size()) {
+        if (coff <= b.size() && clen <= b.size() - coff) {
             h.bytecode.assign(b.begin() + coff, b.begin() + coff + clen);
         }
         out.handlerByLowerName[h.lowerName] = static_cast<int>(out.handlers.size());
@@ -1138,8 +1147,8 @@ void SoundData::ensureDecoded() const {
     int ch = std::max(1, int(cfg.channels));
     int decodedSamples = static_cast<int>(totalFrames);
     int dropped = (mpegSamples - decodedSamples > 2) ? (mpegSamples - decodedSamples) : 0;
-    int start = std::max(0, skipSamples - dropped);
-    int count = (sampleCount > 0) ? std::max(0, std::min(sampleCount, decodedSamples - start)) : (decodedSamples - start);
+    int start = std::clamp(std::max(0, skipSamples) - dropped, 0, decodedSamples);
+    int count = (sampleCount > 0) ? std::min(sampleCount, decodedSamples - start) : (decodedSamples - start);
 
     pcm.resize(size_t(count));
     for (int i = 0; i < count; ++i) {
@@ -1531,7 +1540,10 @@ bool loadGameData(const ZipArchive& pkg, GameData& out, std::string& error) {
             m.regX = beI16(spec, 20) - left;
             m.regY = beI16(spec, 18) - top;
 
-            if (w > 0 && h > 0) {
+            // A damaged header can ask for any depth and up to four billion
+            // pixels. The movie's widest scene has about 1.3 million.
+            const bool readable = depth == 1 || depth == 2 || depth == 4 || depth == 8 || depth == 16 || depth == 32;
+            if (w > 0 && h > 0 && readable && size_t(w) * h <= (size_t(1) << 24)) {
                 auto bmp = std::make_shared<BitmapData>();
                 bmp->width = w;
                 bmp->height = h;

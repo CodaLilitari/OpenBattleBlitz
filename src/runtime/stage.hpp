@@ -150,6 +150,11 @@ public:
     // Render all dirty update rects into fb_
     void render();
 
+    // How much of each display pixel in one stage rectangle is painted by the
+    // sprites at this depth or above, 0 to 255. Costumes count. Lets display
+    // code draw behind a fighter without touching the movie's own picture.
+    std::vector<uint8_t> coverage(int depth, const IRect& area, bool hd) const;
+
     // Helper: write framebuffer to a PNG file
     // Display-only output. Replay hashes, script reads and hits stay in stage pixels.
     int displayScale(bool hd) const { return hd ? (scale_ > 1 ? scale_ : 2) : 1; }
@@ -158,6 +163,14 @@ public:
 
 private:
     Costume costume_;
+    // Every channel as it will be drawn, with costumes applied.
+    struct Projection {
+        std::vector<SpriteChannel> dressed;
+        std::array<const SpriteChannel*, kChannelCount + 1> at{};
+        std::vector<const SpriteChannel*> drawOrder() const;
+    };
+    Projection project() const;
+    mutable std::unique_ptr<Stage> probe_;   // scratch surface for coverage()
     void syncChannel(int ch, const SpriteChannel& s);
     struct DrawnState {
         std::string key;
