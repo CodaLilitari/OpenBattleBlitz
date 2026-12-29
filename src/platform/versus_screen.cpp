@@ -1,6 +1,8 @@
 #include "versus_hub.hpp"
 #include "pixel_font.hpp"
+#include "versus_effects.hpp"
 #include "versus_lettering.hpp"
+#include <climits>
 #include <string_view>
 
 namespace bb::versus {
@@ -421,88 +423,48 @@ struct Sheet:Canvas {
     }
 };
 
-void effect(Ink pen,const Stage& stage,const Combatant& f) {
-    if ((!f.fx && !f.impact) || f.channel<1 || f.channel>kChannelCount) return;
-    const auto& ch=stage.sprite(f.channel);
-    const double x=ch.locH, offset=x-f.x, ground=ch.locV-f.y;
-    auto d=pen.local({offset+f.target,ground},{0,1},1,f.facing);
-    const double t=f.fx;
-    auto col=roster[f.id].accent;
-    if (f.id==RedX) {
-        if (t<6) {
-            d.oval(0x4d0712,{0,0},36,4);
-            d.oval(rose,{0,0},t*5,2);
+// Paint the lower effects on a copy of the frame. Then keep the movie's own
+// picture wherever it shows a fighter, or anything drawn above the fighters.
+void powers(Sheet& s,const Fight& fight,std::vector<Color>& under) {
+    const auto& stage=fight.stage();
+    const auto& side=fight.state().side;
+    if (side[0].fx || side[1].fx) {
+        const int w=600*s.scale,h=400*s.scale;
+        under=s.image;
+        const Ink pen=Ink(under.data(),w,h,s.scale).soft();
+        for (const auto& f:side) effects::behind(pen,stage,f);
+        IRect box{600,400,0,0};
+        for (int y=0;y<h;++y) {
+            const Color *was=&s.image[size_t(y)*w],*now=&under[size_t(y)*w];
+            if (std::equal(was,was+w,now)) continue;
+            int left=0,right=w;
+            while (was[left]==now[left]) ++left;
+            while (was[right-1]==now[right-1]) --right;
+            box={std::min(box.left,left/s.scale),std::min(box.top,y/s.scale),
+                 std::max(box.right,(right-1)/s.scale+1),y/s.scale+1};
         }
-        if (t>=6 && t<13) {
-            for (int i=0;i<6;++i) {
-                double y=ground-26-17*i;
-                pen.taper(i%2?0xff2944:0x830d26,
-                    {offset+f.origin+(t-6)*(f.target-f.origin)/7,y+15},
-                    {offset+f.target,y},.2,2);
-            }
-        }
-        for (int n=0;n<(t<6?1:2);++n) {
-            auto stamp=pen.local({offset+(n?f.target:f.origin),ground-74},{0,1},t<6?.25+t*.11:(17-t)*.10);
-            for (int i:{-1,1}) {
-                stamp.taper(0x380618,{i*38.,-47},{0,0},0,7);
-                stamp.taper(0x380618,{-i*43.,47},{0,0},0,7);
-                stamp.taper(0xf3133b,{i*36.,-45},{0,0},0,5);
-                stamp.taper(0xff2533,{-i*41.,45},{0,0},0,5);
-            }
-        }
-    } else if (f.id==Terra && t) {
-        d.oval(0x321d22,{0,2},63,5);
-        d.oval(honey,{0,1},t<16?8+t*3:55,3);
-        if (t<16) {
-            for (int i:{-1,1}) {
-                d.stroke(0xfccc37,2,{{i*63.,4},{i*44.,2},{i*55.,-4},{i*16.,0}});
-                d.shape(0xfdaf26,{{i*61.,-14},{i*51.,-19},{i*58.,-31}},1);
-            }
-        } else {
-            for (int i=-2;i<=2;++i) {
-                const double peak=(120-std::abs(i)*24)*(t<19?(t-15)/3:(29-t)/10);
-                auto s=d.local({i*22.,0});
-                s.shape(0xb97338,{{-16,0},{-8,-peak*.60},{i*5.-7,-peak},{i*5.+6,-peak*.9},{14,0}},2);
-                s.poly(0xffd344,{{-14,-1},{-7,-peak*.6},{i*5.-7,-peak+2},{-2,-peak*.64},{-2,-1}});
-                s.poly(0x744025,{{0,-1},{6,-peak*.5},{13,-1}});
-                auto rock=s.tilt({i*(t-15)*1.7,-10-peak-2*(t-15)},t*12+i*37);
-                rock.shape(0xb47844,{{-5,-3},{2,-6},{6,1},{-1,5},{-6,1}});
-            }
-        }
-    } else if (f.id==Blackfire && t) {
-        auto orb=d.local({0,-79},{0,1},std::min(1.,t/6));
-        for (int i=0;i<3;++i) {
-            orb.taper(i==1?0xec8fff:0x6321b6,{-58.+i*6,(i-1)*15.},{0,(i-1)*9.},0.,7.);
-        }
-        orb.dot(0x3a1269,{0,0},17);
-        orb.dot(0xe796ff,{0,0},14);
-        orb.dot(0x28084a,{0,0},11);
-        orb.dot(0x7727bc,{3,-2},6);
-        orb.dot(0xfcd8ff,{6,-6},3);
-        auto spark=orb.tilt({},t*29);
-        for (int i:{-1,1}) spark.taper(ice,{i*24.,-3},{0,0},0,2);
-    } else if (f.id==Slade) {
-        auto a=pen.local({x,ground-64},{0,1},1,f.facing);
-        for (int i=0;i<7;++i)
-            a.taper(i==3?honey:0xff7e18,{-103.+(int(t+3*i)%5)*8.,(i-3)*13.},{-17.,(i-3)*16.},0,2.);
-        a.stroke(0x3e1624,6,{{23,-62},{45,-43},{54,-6},{50,32},{29,56}});
-        a.stroke(t<10?0xff9231:0xffdb80,3,{{23,-62},{45,-43},{54,-6},{50,32},{29,56}});
-    } else if (f.id<=OriginalCount) {
-        pen.oval(col,{x,ground},t*5.,2);
-    }
-    if (f.impact) {
-        auto zap=d.local({0,f.id==Terra?-48.:-79.});
-        for (int i=0;i<10;++i) {
-            auto s=zap.tilt({},i*36+f.impact*4);
-            s.taper(i%2?col:ice,{0,-8.},{0,-14.-f.impact*(i%2?6:3)},3.,0.);
+        if (!box.empty()) {
+            int depth=INT_MAX;
+            for (const auto& f:side)
+                if (f.channel>0 && f.channel<=kChannelCount) depth=std::min(depth,stage.sprite(f.channel).locZ);
+            const auto cover=stage.coverage(depth,box,s.scale>1);
+            size_t i=0;
+            for (int y=box.top*s.scale;y<box.bottom*s.scale;++y)
+                for (int x=box.left*s.scale;x<box.right*s.scale;++x) {
+                    auto& shown=s.image[size_t(y)*w+x];
+                    const Color drawn=under[size_t(y)*w+x];
+                    const int kept=cover[i++];
+                    if (drawn!=shown && kept<255) shown=solid(tint(drawn,shown,kept));
+                }
         }
     }
+    for (const auto& f:side) effects::front(s.pen.soft(),stage,f);
 }
 
-void scoreboard(Sheet& s,const Room& room,bool mobile) {
+void scoreboard(Sheet& s,const Room& room,bool mobile,const uint8_t* ready,std::vector<Color>& under) {
     const auto& fight=*room.fight();
     const auto& state=fight.state();
-    for (auto& f:state.side) effect(s.pen,fight.stage(),f);
+    powers(s,fight,under);
     // Reuse the installed life gauges, clock and round markers. The round
     // script updates these on the same tick it samples health and time.
     s.pen.poly(shadow,{{0,0},{600,0},{600,3},{520,3},{502,20},{98,20},{80,3},{0,3}});
@@ -519,20 +481,26 @@ void scoreboard(Sheet& s,const Room& room,bool mobile) {
         auto label=seat(i,room.config().cpu);
         if(room.online() && local) label+=" YOU";
         std::string hint=((room.config().cpu&&i)||!local?"":button+" / ")+hero.technique;
-        int x=i?355:76;
-        s.box(x,0,169,19,shadow);
-        int tagWidth=6*int(label.size());
-        if(i) {
-            s.right(519,4,label,col,1);
-            s.right(519-tagWidth-10,4,hint,f.recharge?grey:ice,1);
-        } else {
-            s.text(82,4,label,col,1);
-            s.text(92+tagWidth,4,hint,f.recharge?grey:ice,1);
+        s.box(i?355:76,0,169,19,shadow);
+        // The seat sits outside the gauge and the move's name inside it. The
+        // gauge fills away from the portrait and flashes when it is full.
+        const int tag=6*int(label.size())+5,width=160-tag;
+        const Rect gauge{i?359:81+tag,1,width,17};
+        if(i) s.right(519,5,label,col,1);
+        else s.text(82,5,label,col,1);
+        const bool full=!f.recharge;
+        const double part=full?1:1-double(f.recharge)/std::max(1,f.duration);
+        auto bar=[&](double from,double to,Color c) {
+            auto edge=[&](double u) { return i?gauge.x+gauge.w-5-u*(gauge.w-5):gauge.x+u*(gauge.w-5); };
+            const double a=std::min(edge(from),edge(to)),b=std::max(edge(from),edge(to));
+            if (b-a>=1) s.pen.poly(c,{{a+5,1},{b+5,1},{b,18},{a,18}});
+        };
+        bar(0,1,full?(ready[i]%4>1?white:honey):0xff20260a);
+        if(!full) {
+            bar(0,part,tint(col,shadow,118));
+            bar(std::max(0.,part-.02),part,col);
         }
-        int duration=std::max(1,f.duration);
-        int fill=std::clamp(duration-f.recharge,0,duration)*160/duration;
-        s.box(i?359:81,15,160,3,slate);
-        s.box(i?519-fill:81,15,fill,3,f.recharge?col:honey);
+        s.center(gauge.x+gauge.w/2,5,hint,full?shadow:ice,1);
     }
     s.slash({243,0,114,19},shadow,6);
     s.center(300,5,room.online()?to_string(room.ping())+" MS":mobile?"MENU":"ROUND "+to_string(std::max(1,state.round)),honey,1);
@@ -575,7 +543,7 @@ const std::vector<Color>& Hub::pixels(int scale) {
     if (phase==Phase::Playing || phase==Phase::Result) {
         surface_=room_.fight()->stage().displayBuffer(scale>1);
         Sheet s(surface_,scale,game_,picker_,nameplates_,type_.get());
-        scoreboard(s,room_,mobile_);
+        scoreboard(s,room_,mobile_,ready_,under_);
         if (phase==Phase::Result || confirm_) s.prompt(room_,confirm_,choice_);
         return surface_;
     }

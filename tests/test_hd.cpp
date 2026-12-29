@@ -251,11 +251,43 @@ void test(const fs::path& dir) {
            "retained true subpixel detail");
     expect(view[24]==0xff000000 && (view[25]&255)>=127 && (view[25]&255)<=129,"alpha compositing");
     expect(stage.displayBuffer(false)==stage.framebuffer(),"instant classic view");
+    // Display code asks what a layer covers so it can draw behind it.
+    const IRect whole{-3,-3,99,99};
+    const auto picture=stage.framebuffer();
+    auto cover=stage.coverage(1,whole,false);
+    expect(cover.size()==20 && cover[6]==255 && cover[7]==0 && cover[0]==0,"native pixels covered by a keyed sprite");
+    cover=stage.coverage(1,whole,true);
+    expect(cover.size()==80 && cover[22]==255 && cover[23]==255 && cover[33]==255 && cover[24]==0 &&
+           cover[25]>=127 && cover[25]<=129,"pack alpha keeps its soft edge");
+    cover=stage.coverage(1,{2,1,3,2},true);
+    expect(cover.size()==4 && cover[0]==0 && cover[1]>=127 && cover[1]<=129 && !cover[2] && !cover[3],
+           "one stage pixel on its own");
+    expect(stage.coverage(1,{4,2,4,3},true).empty(),"empty rectangle");
+    stage.setBlend(1,50);
+    cover=stage.coverage(1,whole,false);
+    expect(cover[6]>=126 && cover[6]<=129 && !cover[7],"translucent sprite");
+    stage.setBlend(1,100);
+    auto wide=std::make_shared<MemberData>(*art);
+    wide->number=9;
+    wide->bitmap=std::make_shared<BitmapData>();
+    wide->width=wide->bitmap->width=3;
+    wide->height=wide->bitmap->height=1;
+    wide->bitmap->pixels={0xff222222,0xffffffff,0xff222222};
+    stage.setCostume([&](const SpriteChannel& ch) { return ch.spriteNum==1?wide:nullptr; });
+    cover=stage.coverage(1,whole,false);
+    expect(cover[6]==255 && cover[7]==0 && cover[8]==255,"costume silhouette replaces the movie's");
+    stage.setCostume({});
+    expect(stage.framebuffer()==picture,"asking leaves the picture alone");
+    stage.render();
+    expect(stage.framebuffer()==picture && stage.displayBuffer(true)[22]==0xffff0000,"redraw after a costume");
     auto& upper=stage.sprite(2);
     upper.puppet=true; upper.member=top; upper.width=upper.height=1;
     upper.locH=1; upper.locV=1; upper.foreColor=0xff778899;
     stage.render();
     expect(view[22]==0xff778899 && view[33]==0xff778899,"unaltered foreground above replacement");
+    cover=stage.coverage(2,whole,false);
+    expect(cover[6]==255 && std::count(cover.begin(),cover.end(),0)==19,"lower layers stay out");
+    expect(stage.coverage(3,whole,false)==std::vector<uint8_t>(20),"nothing that high");
     stage.setVisible(2,false);
     stage.setLocH(1,2);
     stage.render();

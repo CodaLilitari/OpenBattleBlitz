@@ -35,6 +35,7 @@ class Ink {
     Color* to_;
     int width_,height_;
     Point origin_,x_,y_;
+    bool soft_=false;
     Point map(Point p) const { return origin_+x_*p.x+y_*p.y; }
 
     void fill(Point* p,int n, Color col) const {
@@ -44,6 +45,7 @@ class Ink {
             top=std::min(top,p[i].y);
             bottom=std::max(bottom,p[i].y);
         }
+        if (soft_) { blend(p,n,col,top,bottom); return; }
         const int last=std::min(height_,int(std::ceil(bottom-.5)));
         for(int y=std::max(0,int(std::ceil(top-.5))); y<last; ++y) {
             double cuts[256], row=y+.5;
@@ -64,6 +66,42 @@ class Ink {
         }
     }
 
+    // Four sample rows per pixel with exact overlap along each row, so a
+    // streak can thin out to nothing without breaking into dots.
+    void blend(const Point* p,int n,Color col,double top,double bottom) const {
+        std::array<float,4096> cover;
+        const int limit=std::min(width_,int(cover.size()));
+        const int last=std::min(height_,int(std::ceil(bottom)));
+        for (int y=std::max(0,int(std::floor(top))); y<last; ++y) {
+            int from=limit,to=0;
+            for (int sample=0; sample<4; ++sample) {
+                double cuts[256], row=y+(sample+.5)*.25;
+                int count=0;
+                for (int i=0,j=n-1;i<n && count<256;j=i++) {
+                    auto a=p[j], b=p[i];
+                    if ((a.y>row)==(b.y>row)) continue;
+                    cuts[count++]=a.x+(row-a.y)*(b.x-a.x)/(b.y-a.y);
+                }
+                std::sort(cuts,cuts+count);
+                for (int k=1;k<count;k+=2) {
+                    const double left=std::clamp(cuts[k-1],0.,double(limit));
+                    const double right=std::clamp(cuts[k],0.,double(limit));
+                    if (right<=left) continue;
+                    const int a=int(left), b=std::min(limit,int(std::ceil(right)));
+                    if (from>to) { from=a; to=b; std::fill(cover.begin()+a,cover.begin()+b,0.f); }
+                    if (a<from) { std::fill(cover.begin()+a,cover.begin()+from,0.f); from=a; }
+                    if (b>to) { std::fill(cover.begin()+to,cover.begin()+b,0.f); to=b; }
+                    for (int x=a;x<b;++x)
+                        cover[x]+=float(std::min(right,x+1.)-std::max(left,double(x)));
+                }
+            }
+            Color* line=to_+size_t(y)*width_;
+            for (int x=from;x<to;++x)
+                if (const int amount=int(cover[x]*64+.5f); amount>0)
+                    line[x]=tint(line[x],col,amount)|0xff000000u;
+        }
+    }
+
 public:
     Ink(Color* out,int w,int h,double zoom=1,Point origin={})
         : to_(out),width_(w),height_(h),origin_(origin),x_{zoom,0},y_{0,zoom} {}
@@ -81,6 +119,14 @@ public:
         result.x_=x_*across;
         result.y_=y_*down;
         return result;
+    }
+    // Moving effects blend their edges. Fight sprites already sample from 4x.
+    Ink soft() const { Ink result=*this; result.soft_=true; return result; }
+    void path(Color col,const Point* pts,int n) const {
+        if (n<3 || n>256) return;
+        Point p[256];
+        std::copy_n(pts,n,p);
+        fill(p,n,col);
     }
     // A two-coordinate knot is a corner. With four coordinates, the
     // control point precedes the end of a quadratic curve.
