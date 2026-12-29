@@ -1,3 +1,4 @@
+#include <array>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -5,6 +6,7 @@
 #include <memory>
 #include <string>
 #include <sstream>
+#include <utility>
 #include <vector>
 
 #include "../src/extract/director_loader.hpp"
@@ -427,6 +429,233 @@ void testScenario() {
           error.find("char_beastboy.cct") != std::string::npos, "reports multiple missing dependencies");
 }
 
+// Just enough of the thirteen game files to reach each decoder. The movie holds
+// one cast with a picture, a text field and a script. Every byte is made up here.
+struct TinyGame {
+    using Bytes = std::vector<uint8_t>;
+    static void le(Bytes& d, size_t at, uint32_t value, int bytes = 4) {
+        for (int i = 0; i < bytes; ++i) d[at + i] = uint8_t(value >> (8 * i));
+    }
+    static void be(Bytes& d, size_t at, uint32_t value, int bytes = 4) {
+        for (int i = 0; i < bytes; ++i) d[at + i] = uint8_t(value >> (8 * (bytes - 1 - i)));
+    }
+    static Bytes join(std::initializer_list<Bytes> parts) {
+        Bytes all;
+        for (const auto& part : parts) all.insert(all.end(), part.begin(), part.end());
+        return all;
+    }
+    Bytes dll, picture = Bytes(28), pixels = Bytes(8), field = Bytes(28), text = Bytes(32), code = Bytes(140), score;
+
+    TinyGame() : dll(0x400) {
+        // A Windows header, one resource section and nine black to white palettes.
+        dll[0] = 'M';
+        dll[1] = 'Z';
+        le(dll, 0x3C, 0x40);
+        le(dll, 0x40, 0x4550);
+        le(dll, 0x46, 1, 2);
+        std::memcpy(dll.data() + 0x58, ".rsrc", 5);
+        le(dll, 0x64, 0x1000);
+        le(dll, 0x6C, 0x100);
+        le(dll, 0x10E, 1, 2);
+        le(dll, 0x110, 10);
+        le(dll, 0x114, 0x80000020u);
+        const int ids[] = {41, 42, 43, 44, 45, 46, 47, 141, 142};
+        le(dll, 0x12E, 9, 2);
+        for (int i = 0; i < 9; ++i) {
+            le(dll, 0x130 + size_t(i) * 8, uint32_t(ids[i]));
+            le(dll, 0x134 + size_t(i) * 8, 0x80000080u);
+        }
+        le(dll, 0x18E, 1, 2);
+        le(dll, 0x190, 1033);
+        le(dll, 0x194, 0xA0);
+        le(dll, 0x1A0, 0x1100);
+        le(dll, 0x1A4, 8);
+        le(dll, 0x200, 0x00000000u);
+        le(dll, 0x204, 0xFFFFFFFFu);
+
+        // An eight by one picture, 8 bits deep.
+        be(picture, 0, 0x8008, 2);
+        be(picture, 6, 1, 2);
+        be(picture, 8, 8, 2);
+        picture[23] = 8;
+        be(text, 0, 12);
+        be(text, 4, 4);
+        // One handler with four bytes of code.
+        be(code, 72, 1, 2);
+        be(code, 74, 92);
+        be(code, 96, 4);
+        be(code, 100, 134);
+    }
+    // Returns the loader's message. The movie always stops at its missing or
+    // broken score, so a healthy cast and a damaged one end the same way.
+    std::string load(bb::GameData& game) const {
+        auto member = [](uint32_t type, uint32_t scriptId, const Bytes& spec) {
+            Bytes info(20), head(12);
+            be(info, 0, 20);
+            be(info, 16, scriptId);
+            be(head, 0, type);
+            be(head, 4, 20);
+            be(head, 8, uint32_t(spec.size()));
+            return join({head, info, spec});
+        };
+        Bytes config(56), casts(12), names(20), context(52), order(12), keys(12);
+        be(config, 8, 400, 2);
+        be(config, 10, 600, 2);
+        be(config, 36, 1600, 2);
+        be(casts, 0, 12);
+        be(casts, 6, 1, 2);
+        be(casts, 8, 4, 2);
+        const Bytes title = {4, 'c', 'a', 's', 't'};
+        Bytes list(26), range(8);
+        be(list, 0, 5, 2);
+        const uint32_t starts[] = {0, 0, 5, 5, 5, 13};
+        for (int i = 0; i < 6; ++i) be(list, 2 + size_t(i) * 4, starts[i]);
+        be(range, 0, 1, 2);
+        be(range, 2, 3, 2);
+        be(range, 4, 1024);
+        casts = join({casts, list, title, range});
+        be(context, 8, 1);
+        be(context, 16, 36, 2);
+        be(context, 18, 12, 2);
+        be(context, 32, 10);
+        be(context, 40, 11);
+        const Bytes script = {0, 3};
+        struct Entry { const char* tag; Bytes data; };
+        std::vector<Entry> chunks = {{"DRCF", config}, {"MCsL", casts}, {"KEY*", {}}, {"CAS*", order},
+            {"CASt", member(1, 0, picture)}, {"CASt", member(3, 0, field)}, {"CASt", member(11, 1, script)},
+            {"BITD", pixels}, {"STXT", text}, {"Lctx", context}, {"Lnam", names}, {"Lscr", code}};
+        for (int i = 0; i < 3; ++i) be(chunks[3].data, size_t(i) * 4, uint32_t(4 + i));
+        struct Link { uint32_t section, owner; const char* tag; };
+        for (const Link& link : {Link{3, 1024, "CAS*"}, Link{7, 4, "BITD"}, Link{8, 5, "STXT"}, Link{9, 1024, "Lctx"}}) {
+            Bytes row(12);
+            be(row, 0, link.section);
+            be(row, 4, link.owner);
+            std::memcpy(row.data() + 8, link.tag, 4);
+            keys = join({keys, row});
+        }
+        be(keys, 8, 4);
+        chunks[2].data = keys;
+        if (!score.empty()) chunks.push_back({"VWSC", score});
+
+        Bytes movie(28 + 32 + chunks.size() * 12);
+        std::memcpy(movie.data(), "RIFX", 4);
+        std::memcpy(movie.data() + 8, "MV93imap", 8);
+        be(movie, 24, 28);
+        std::memcpy(movie.data() + 28, "mmap", 4);
+        be(movie, 36, 24, 2);
+        be(movie, 38, 12, 2);
+        be(movie, 44, uint32_t(chunks.size()));
+        for (size_t i = 0; i < chunks.size(); ++i) {
+            const size_t row = 28 + 8 + 24 + i * 12;
+            std::memcpy(movie.data() + row, chunks[i].tag, 4);
+            be(movie, row + 4, uint32_t(chunks[i].data.size()));
+            be(movie, row + 8, uint32_t(movie.size()));
+            movie = join({movie, Bytes(8), chunks[i].data});
+        }
+        bb::ZipArchive pkg;
+        for (const auto& file : bb::originalFiles()) pkg.files[file.name] = {1};
+        pkg.files["dirapi.dll"] = dll;
+        pkg.files["game.dcr"] = movie;
+        std::string error;
+        return bb::loadGameData(pkg, game, error) ? "loaded" : error;
+    }
+    std::string load() const {
+        bb::GameData game;
+        return load(game);
+    }
+};
+
+// Each of these once crashed, hung or asked for gigabytes before the player
+// could say what was wrong with the file.
+void testDamagedFiles() {
+    using Bytes = TinyGame::Bytes;
+    const std::string noScore = "game.dcr missing VWSC score chunk", badScore = "game.dcr contains no usable score or movie scripts";
+    {
+        TinyGame healthy;
+        bb::GameData game;
+        CHECK(healthy.load(game) == noScore, "healthy cast loads up to the missing score");
+        auto shown = game.findMember(1, 1);
+        CHECK(shown && shown->bitmap && shown->bitmap->pixels.size() == 8, "picture decoded");
+        CHECK(game.scripts.size() == 1 && game.scripts[0].handlers.size() == 1 &&
+              game.scripts[0].handlers[0].bytecode.size() == 4, "handler decoded");
+    }
+    for (uint32_t offset : {0x3E8u, 0x3E9u, 0x400u, 0x7FFFFFFFu, 0xFFFFFFE8u, 0xFFFFFFF0u, 0xFFFFFFFFu}) {
+        TinyGame g;
+        TinyGame::le(g.dll, 0x3C, offset);
+        CHECK(g.load().find("palette resource") != std::string::npos, "header offset outside the palette file");
+    }
+    {
+        TinyGame g;
+        TinyGame::le(g.dll, 0x194, 0x80000080u);
+        CHECK(g.load().find("palette resource") != std::string::npos, "resource folder that contains itself");
+    }
+    for (int depth : {0, 3, 5, 9, 31, 34, 128, 255}) {
+        TinyGame g;
+        g.picture[23] = uint8_t(depth);
+        bb::GameData game;
+        CHECK(g.load(game) == noScore && !game.findMember(1, 1)->bitmap, "impossible color depth");
+    }
+    {
+        TinyGame g;
+        TinyGame::be(g.picture, 2, 0x8000, 2);
+        TinyGame::be(g.picture, 4, 0x8000, 2);
+        TinyGame::be(g.picture, 6, 0x7FFF, 2);
+        TinyGame::be(g.picture, 8, 0x7FFF, 2);
+        bb::GameData game;
+        CHECK(g.load(game) == noScore && !game.findMember(1, 1)->bitmap, "picture of four billion pixels");
+    }
+    for (auto [start, length] : {std::pair<uint32_t, uint32_t>{0xFFFFFFF0u, 32}, {16, 0xFFFFFFF8u}, {0xFFFFFFFFu, 1}, {33, 0}}) {
+        TinyGame g;
+        TinyGame::be(g.text, 0, start);
+        TinyGame::be(g.text, 4, length);
+        CHECK(g.load() == noScore, "text outside its chunk");
+        g = {};
+        TinyGame::be(g.code, 96, length);
+        TinyGame::be(g.code, 100, start == 33 ? 141 : start);
+        bb::GameData game;
+        CHECK(g.load(game) == noScore && game.scripts[0].handlers[0].bytecode.empty(), "handler code outside its script");
+    }
+    auto scoreOf = [](uint32_t entries, uint32_t frames, uint32_t record, uint32_t channels, const Bytes& walk) {
+        // Two entries, the frame table and an empty list of intervals.
+        Bytes head(36), table(20);
+        TinyGame::be(head, 12, entries);
+        TinyGame::be(head, 28, uint32_t(20 + walk.size()));
+        TinyGame::be(head, 32, uint32_t(24 + walk.size()));
+        TinyGame::be(table, 8, frames);
+        TinyGame::be(table, 14, record, 2);
+        TinyGame::be(table, 16, channels, 2);
+        return TinyGame::join({head, table, walk, Bytes(4)});
+    };
+    const Bytes still = {0, 2, 0, 2};
+    for (const auto& score : {scoreOf(2, 2, 48, 126, still), scoreOf(0xFFFFFFFFu, 2, 48, 126, still),
+                              scoreOf(0xFFFFFFFEu, 2, 48, 126, still), scoreOf(3, 2, 48, 126, still),
+                              scoreOf(2, 0x7FFFFFFFu, 48, 126, Bytes(4)), scoreOf(2, 0xFFFFFFFFu, 48, 126, still),
+                              scoreOf(2, 2, 0xFFFF, 0xFFFF, still)}) {
+        TinyGame g;
+        g.score = score;
+        bb::GameData game;
+        CHECK(g.load(game) == badScore && game.score.frameCount >= 0 && game.score.frameCount < 64, "damaged score table");
+    }
+    // Four silent MPEG frames. The lengths around them come from the file.
+    for (auto [skip, count, kept] : {std::array<int, 3>{0, 0, 4608}, {600, 1000, 1000}, {0x7FFFFFFF, 0, 0},
+                                     {0x7FFFFFFF, 500, 0}, {-2147483647 - 1, 0, 4608}, {9000, -5, 0}}) {
+        bb::SoundData sound;
+        sound.mpegSamples = 4608;
+        sound.skipSamples = skip;
+        sound.sampleCount = count;
+        for (int i = 0; i < 4; ++i) {
+            Bytes frame(417);
+            TinyGame::be(frame, 0, 0xFFFB90C0u);
+            sound.mp3Bytes = TinyGame::join({sound.mp3Bytes, frame});
+        }
+        sound.ensureDecoded();
+        CHECK(int(sound.pcm.size()) == kept, "sound lengths outside the recording");
+    }
+    bb::InitVal value;
+    CHECK(bb::parseLingoLiteral("[[1],[2,[3]]]", value) && value.list.size() == 2, "nested settings");
+    CHECK(!bb::parseLingoLiteral(std::string(400000, '['), value), "endless nested settings");
+}
+
 void testAudioMixerVirtualClock() {
     bb::AudioMixer mixer;
     mixer.setVirtualClock(true, 100.0);
@@ -610,6 +839,7 @@ int main() {
     testLiveInput();
     testCoverageAndPolling();
     testScenario();
+    testDamagedFiles();
     testAudioMixerVirtualClock();
     testAudioVolumeSteps();
     testAudioLoopBoundary();

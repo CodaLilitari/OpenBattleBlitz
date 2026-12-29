@@ -340,4 +340,6 @@ The native mixer keeps the script value for reads. It treats zero as silent and 
 | `menus_misc` | A click resumes play at 1,284. Leaving via the menu and Esc returns to selection at 1,565 and 2,101. |
 | `summons_robin` and `walk_cross` | The enemy's queued move argument is 4 at 775 and 930 respectively. Unlinked casts must not influence collision checks. |
 
+`make test` also builds a tiny made-up DLL and movie, then damages one offset, length or count at a time. The loader must reject the file or leave out the damaged part. It must not crash, hang or reserve gigabytes of memory. The cases cover the DLL's folders, text, scripts, the score, pictures, sound lengths and nested settings. None of them need game data.
+
 These controlled tests cover the listed inputs. The Projector clock is supplied by the harness. The separate audio and simulated input checks above have narrower scope. They leave physical devices, display timing, the full audio mix and long sessions open. Preserve failure traces and their inputs. Update expectations only from an identified independent source.
